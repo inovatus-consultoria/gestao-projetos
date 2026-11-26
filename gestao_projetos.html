@@ -897,7 +897,7 @@ tr:hover td{background:var(--surface3);}
       Entrar com Microsoft
     </button>
   </div>
-  <div class="login-version">Versão de teste v2 - gravação Atividades por linha</div>
+  <div class="login-version">Versão da ferramenta atualizada em 31/07/2026</div>
 </div>
 
 <!-- ===================== LOADING OVERLAY ===================== -->
@@ -964,7 +964,7 @@ tr:hover td{background:var(--surface3);}
         </div>
       </div>
       <button class="btn-logout" onclick="fazerLogout()">Logout (Excel)</button>
-      <div class="sidebar-version">Teste v2 - gravação Atividades por linha</div>
+      <div class="sidebar-version">Versão da ferramenta atualizada em 31/07/2026</div>
     </div>
   </aside>
 
@@ -992,6 +992,10 @@ tr:hover td{background:var(--surface3);}
             <input type="checkbox" id="show-completed-toggle" onchange="setShowCompleted(this.checked)">
             <span id="lbl-show-completed">Show completed</span>
           </label>
+          <button class="btn btn-secondary btn-sm" onclick="syncData()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+            <span id="btn-sync">Sync</span>
+          </button>
           <button class="btn btn-primary btn-sm" onclick="openProjectModal()" id="btn-new-project">
             <span id="lbl-new-project">+ New Project</span>
           </button>
@@ -1088,6 +1092,16 @@ tr:hover td{background:var(--surface3);}
           <option value="Completed" id="ms-opt-completed">Completed</option>
           <option value="Suspended" id="ms-opt-suspended">Suspended</option>
         </select>
+        <select class="form-select" id="ms-date-filter" onchange="toggleMilestoneDateInputs(true)" style="max-width:190px;">
+          <option value="ALL">Periodo: todos</option>
+          <option value="NEXT3">Proximos 3 meses</option>
+          <option value="MONTH">Specific month</option>
+          <option value="CUSTOM">Custom interval</option>
+        </select>
+        <input type="month" class="form-input" id="ms-month-filter" onchange="renderMilestones()" style="max-width:150px;display:none;">
+        <input type="date" class="form-input" id="ms-date-from" onchange="renderMilestones()" style="max-width:150px;display:none;">
+        <input type="date" class="form-input" id="ms-date-to" onchange="renderMilestones()" style="max-width:150px;display:none;">
+        <input type="text" class="form-input" id="ms-search" placeholder="Search..." oninput="renderMilestones()" style="max-width:200px;">
       </div>
 
       <div class="table-card">
@@ -1122,7 +1136,7 @@ tr:hover td{background:var(--surface3);}
         </button>
         <button class="btn btn-primary btn-sm" onclick="openRubRendimentoModal()" id="btn-rub-rend" style="display:none;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-          <span id="lbl-rub-rend">Add Monthly Income</span>
+          <span id="lbl-rub-rend">Add income</span>
         </button>
         <button class="btn btn-secondary btn-sm" onclick="exportRubricasProjeto()" id="btn-export-rub-proj" style="display:none;margin-left:auto;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -1290,7 +1304,7 @@ tr:hover td{background:var(--surface3);}
     </div>
     <div class="form-group">
       <label class="form-label" id="lbl-rub-rend-value">Income amount (R$)</label>
-      <input class="form-input" type="text" inputmode="decimal" id="rub-rend-value" placeholder="0.00" onblur="formatEnglishNumberInput(this)" style="text-align:right;">
+      <input class="form-input" type="number" min="0" step="0.01" id="rub-rend-value" style="text-align:right;">
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('rub-rend-modal')" id="btn-rub-rend-cancel">Cancel</button>
@@ -1350,7 +1364,7 @@ tr:hover td{background:var(--surface3);}
     </div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Submission date</label><input class="form-input" type="date" id="sm-date-submissao"></div>
-      <div class="form-group"><label class="form-label">Status</label><select class="form-select" id="sm-status" onchange="toggleSMStatusFields()"><option value="Approved">Approved</option><option value="Rejected">Rejected</option></select></div>
+      <div class="form-group"><label class="form-label">Status</label><select class="form-select" id="sm-status" onchange="toggleSMStatusFields()"><option value="Under review">Under review</option><option value="Approved">Approved</option><option value="Rejected">Rejected</option><option value="Cancelled">Cancelled</option></select></div>
     </div>
     <div class="form-group" id="sm-date-aprovacao-wrap" style="display:none;"><label class="form-label" id="sm-date-aprovacao-label">Approval/rejection date</label><input class="form-input" type="date" id="sm-date-aprovacao"></div>
     <div id="sm-financial-fields" style="display:none;margin-top:12px;">
@@ -1369,7 +1383,7 @@ tr:hover td{background:var(--surface3);}
     <div style="margin-top:12px;padding:10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;">
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink2);"><input type="checkbox" id="sm-income-enabled" onchange="toggleSMIncomeUsage()"><span>Add Financial Income use</span></label>
       <div class="fs-12 color-ink3" id="sm-income-executor-note" style="display:none;margin-top:7px;"></div>
-      <div class="form-group" id="sm-income-field" style="display:none;margin:10px 0 0;"><label class="form-label">Financial Income used (R$)</label><input class="form-input" type="text" inputmode="decimal" id="sm-income-value" placeholder="0.00" onblur="formatSMNumberInput(this)"></div>
+      <div class="form-group" id="sm-income-field" style="display:none;margin:10px 0 0;"><label class="form-label">Financial Income used (R$)</label><input class="form-input" type="number" id="sm-income-value" min="0" step="0.01" placeholder="0"></div>
     </div>
     </div>
     <div class="modal-footer"><button class="btn btn-danger btn-sm" id="sm-delete-btn" type="button" onclick="deleteSM()" style="display:none;margin-right:auto;">Delete SM</button><button class="btn btn-secondary" type="button" onclick="closeModal('sm-modal')">Cancel</button><button class="btn btn-primary" type="button" onclick="saveSM()">Save SM</button></div>
@@ -1446,18 +1460,16 @@ tr:hover td{background:var(--surface3);}
     </div>
     <div class="form-grid">
       <div class="form-group">
-        <label class="form-label" id="lbl-pm-fimext">Extended End Date</label>
-        <input class="form-input" type="date" id="pm-fimext">
-      </div>
-      <div class="form-group">
-        <label class="form-label" id="lbl-pm-fimplan">Planned End Date</label>
+        <label class="form-label" id="lbl-pm-fimplan">Planned End</label>
         <input class="form-input" type="date" id="pm-fimplan" onchange="updateProjectDuration()">
       </div>
-    </div>
-    <div class="form-grid">
       <div class="form-group">
-        <label class="form-label" id="lbl-pm-fimreal">Actual End Date</label>
+        <label class="form-label" id="lbl-pm-fimreal">Actual End</label>
         <input class="form-input" type="date" id="pm-fimreal" onchange="updateProjectDuration()">
+      </div>
+      <div class="form-group">
+        <label class="form-label" id="lbl-pm-duracao">Planned Duration (months)</label>
+        <input class="form-input" type="number" id="pm-duracao" min="0" readonly>
       </div>
     </div>
     <div class="form-group">
@@ -1588,6 +1600,9 @@ tr:hover td{background:var(--surface3);}
     </div>
     <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
       <button class="btn btn-secondary" onclick="closeModal('report-modal')">Cancel</button>
+      <button class="btn btn-secondary" id="btn-rpt-prepare" onclick="prepareReportRequest()">
+        <span id="btn-rpt-prepare-label">Prepare report request</span>
+      </button>
       <button class="btn btn-primary" id="btn-rpt-generate" onclick="runGerarRelatorio()">
         <span id="btn-rpt-label">Generate .docx</span>
       </button>
@@ -1602,7 +1617,12 @@ const CLIENT_ID    = 'd86f175d-2548-4d9f-b33a-57cda630412a';
 const TENANT_ID    = '254da802-695f-450f-bace-5187b3ed5459';
 // Excel version: Files.ReadWrite.All Ã© suficiente; Sites nÃ£o Ã© mais necessÃ¡rio
 const SCOPES       = ['Files.ReadWrite.All','User.Read'];
-const REDIRECT_URI = 'https://inovatus-consultoria.github.io/gestao-projetos/gestao_projetos.html';
+// Use the current origin during local testing so the PKCE verifier remains in
+// the same browser storage context. The localhost URI must also be registered
+// in the Microsoft Entra app as a SPA redirect URI.
+const REDIRECT_URI = window.location.hostname === 'localhost'
+  ? `${window.location.origin}${window.location.pathname}`
+  : 'https://inovatus-consultoria.github.io/gestao-projetos/gestao_projetos.html';
 
 // â”€â”€ CONFIGURAÃ‡ÃƒO DO EXCEL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Link de compartilhamento do arquivo no OneDrive da empresa.
@@ -1750,7 +1770,7 @@ const T = {
     kpi_overdue:'Overdue Milestones',kpi_upcoming:'Upcoming (60d)',kpi_projects:'Active Projects',
     sync:'Sync',
     col_id:'ID',col_title:'Title',tbl_projects:'Projects',col_executor:'Executor',col_anp:'ANP #',col_pm:'Manager',
-col_budget:'Current Budget',col_actuals:'Actuals',col_pct:'R$EXEC%',col_time:'Time%',col_start:'Start Date',col_baseline_end:'Baseline End Date',col_planned_end:'Planned End Date',col_extended_end:'Extended End Date',col_end:'Actual End Date',col_gestor:'INV Manager',col_status:'Status',show_completed:'Show completed',all_managers:'All managers',
+col_budget:'Current Budget',col_actuals:'Actuals',col_pct:'R$EXEC%',col_time:'Time%',col_start:'Start',col_baseline_end:'Baseline End',col_planned_end:'Planned End',col_end:'Actual End',col_gestor:'INV Manager',col_status:'Status',show_completed:'Show completed',all_managers:'All managers',
     overdue:'Overdue',upcoming:'Upcoming',planned:'Planned',completed:'Completed',suspended:'Suspended',
     ms_id:'ID',ms_project:'Project',ms_desc:'Description',ms_baseline:'Baseline',ms_forecast:'Forecast',ms_status:'Status',
     btn_sync:'Sync',btn_save:'Save Changes',btn_new_sm:'+ New SM',btn_new_gasto:'+ New Expense',
@@ -1770,7 +1790,7 @@ col_budget:'Current Budget',col_actuals:'Actuals',col_pct:'R$EXEC%',col_time:'Ti
     export_proj:'Export project',export_all:'Export all projects',
     pm_codigo:'Code *',pm_anp:'ANP #',pm_titulo:'Title *',pm_executor:'Executor 1 *',pm_executor2:'Executor 2',
     pm_pmanager:'Project Manager',pm_gestor:'INV Manager',pm_status:'Status',
-     pm_inicio:'Start Date *',pm_fim:'Baseline End Date *',pm_fimplan:'Planned End Date',pm_fimext:'Extended End Date',pm_fimreal:'Actual End Date',pm_duracao:'Planned Duration (months)',
+     pm_inicio:'Start *',pm_fim:'Baseline End *',pm_fimplan:'Planned End',pm_fimreal:'Actual End',pm_duracao:'Planned Duration (months)',
     pm_valor:'PTR-B Value (R$) *',pm_save:'Save Project',pm_delete:'Delete Project',
   },
   pt:{
@@ -1787,7 +1807,7 @@ rubricas:'Budget vs Cost',sub_rubricas:'Categorias ANP â€” PTR-B vs Plano v
     kpi_overdue:'Marcos Atrasados',kpi_upcoming:'PrÃ³ximos (60d)',kpi_projects:'Projetos Ativos',
     sync:'Sincronizar',
     col_id:'ID',col_title:'TÃ­tulo',tbl_projects:'Projetos',col_executor:'Executor',col_anp:'NÂº ANP',col_pm:'Gerente',
-col_budget:'OrÃ§amento atual',col_actuals:'Realizado',col_pct:'Exec%',col_time:'Tempo%',col_start:'Data de inÃ­cio',col_baseline_end:'Data final (Baseline)',col_planned_end:'Data final planejada',col_extended_end:'Data final estendida',col_end:'Data final real',col_gestor:'Gestor',col_status:'Status',show_completed:'Mostrar concluÃ­dos',all_managers:'Todos os gestores',
+col_budget:'OrÃ§amento atual',col_actuals:'Realizado',col_pct:'Exec%',col_time:'Tempo%',col_start:'InÃ­cio',col_baseline_end:'Fim (Baseline)',col_planned_end:'Fim planejado',col_end:'Fim real',col_gestor:'Gestor',col_status:'Status',show_completed:'Mostrar concluÃ­dos',all_managers:'Todos os gestores',
     overdue:'Atrasado',upcoming:'PrÃ³ximo',planned:'Planejado',completed:'ConcluÃ­do',suspended:'Suspenso',
     ms_id:'ID',ms_project:'Projeto',ms_desc:'DescriÃ§Ã£o',ms_baseline:'Baseline',ms_forecast:'PrevisÃ£o',ms_status:'Status',
     btn_sync:'Sincronizar',btn_save:'Salvar AlteraÃ§Ãµes',btn_new_sm:'+ Nova SM',btn_new_gasto:'+ Novo Gasto',
@@ -1807,7 +1827,7 @@ col_budget:'OrÃ§amento atual',col_actuals:'Realizado',col_pct:'Exec%',col_time
     export_proj:'Exportar projeto',export_all:'Exportar todos',
     pm_codigo:'CÃ³digo *',pm_anp:'NÂº ANP',pm_titulo:'TÃ­tulo *',pm_executor:'Executor',
     pm_pmanager:'Gerente',pm_gestor:'Gestor',pm_status:'Status',
-     pm_inicio:'Data de inÃ­cio *',pm_fim:'Data final (Baseline) *',pm_fimplan:'Data final planejada',pm_fimext:'Data final estendida',pm_fimreal:'Data final real',pm_duracao:'DuraÃ§Ã£o planejada (meses)',
+     pm_inicio:'InÃ­cio *',pm_fim:'Fim (Baseline) *',pm_fimplan:'Fim planejado',pm_fimreal:'Fim real',pm_duracao:'DuraÃ§Ã£o planejada (meses)',
     pm_valor:'Valor PTR-B (R$) *',pm_save:'Salvar Projeto',pm_delete:'Excluir Projeto',
   }
 };
@@ -2256,7 +2276,7 @@ function applyTranslations(){
     ['lbl-pm-codigo','pm_codigo'],['lbl-pm-anp','pm_anp'],['lbl-pm-titulo','pm_titulo'],
     ['lbl-pm-executor','pm_executor'],['lbl-pm-executor2','pm_executor2'],['lbl-pm-pmanager','pm_pmanager'],['lbl-pm-gestor','pm_gestor'],
     ['lbl-pm-status','pm_status'],['lbl-pm-inicio','pm_inicio'],['lbl-pm-fim','pm_fim'],
-    ['lbl-pm-fimplan','pm_fimplan'],['lbl-pm-fimext','pm_fimext'],['lbl-pm-fimreal','pm_fimreal'],['lbl-pm-duracao','pm_duracao'],['lbl-pm-valor','pm_valor'],
+    ['lbl-pm-fimplan','pm_fimplan'],['lbl-pm-fimreal','pm_fimreal'],['lbl-pm-duracao','pm_duracao'],['lbl-pm-valor','pm_valor'],
     ['btn-pm-save','pm_save'],['btn-pm-cancel','cancel'],['btn-pm-delete','pm_delete'],
   ];
   els.forEach(([id,k])=>{const el=document.getElementById(id);if(el)el.textContent=t(k);});
@@ -2453,7 +2473,6 @@ function projetoCellFor(header,p){
   if(h==='data_inicio'||h==='data_de_inicio'||h==='data_inicial'||h==='inicio'||h==='start_date'||h==='start') return isoToExcelSerial(projectStartValue(p))||'';
   if(h==='data_fim'||h==='fim'||h==='end') return isoToExcelSerial(p['Data final'])||'';
   if(h==='data_fim_plan'||h==='fim_plan'||h==='planned_end'||h==='planned_end_date') return isoToExcelSerial(p['Data final planejada']||p.Data_Fim_Plan)||'';
-  if(h==='data_fim_ext'||h==='fim_ext'||h==='extended_end'||h==='extended_end_date') return isoToExcelSerial(p['Data final estendida']||p.Data_Fim_Ext)||'';
   if(h==='data_fim_real'||h==='fim_real'||h==='actual_end') return p['Data final real'] ? (isoToExcelSerial(p['Data final real'])||'') : '';
   if(h==='duracao_meses'||h==='duracao'||h==='duration_months') return p.Duracao_Meses||p['Duração (meses)']||'';
   if(h==='valor_ptrb'||h==='planned_value') return parseFloat(p.Valor_PTRB||p['Planned Value (R$)']||0)||0;
@@ -2462,17 +2481,13 @@ function projetoCellFor(header,p){
   return p[header]||'';
 }
 async function rewriteProjetosSheet(){
-  const base=['Codigo','Titulo','Executor','Numero_ANP','Project_Manager','Gestor','Data_Inicio','Data_Fim','Data_Fim_Plan','Data_Fim_Ext','Data_Fim_Real','Duracao_Meses','Valor_PTRB','Status_Projeto'];
+  const base=['Codigo','Titulo','Executor','Numero_ANP','Project_Manager','Gestor','Data_Inicio','Data_Fim','Data_Fim_Plan','Data_Fim_Real','Duracao_Meses','Valor_PTRB','Status_Projeto'];
   const headers=(DATA._headers&&DATA._headers.Projetos&&DATA._headers.Projetos.length)
     ? DATA._headers.Projetos.slice()
     : base.slice();
   if(!headers.some(h=>normLooseText(h).replace(/\s+/g,'_')==='data_fim_plan')){
     const actualIndex=headers.findIndex(h=>normLooseText(h).replace(/\s+/g,'_')==='data_fim_real');
     headers.splice(actualIndex>=0?actualIndex:headers.length,0,'Data_Fim_Plan');
-  }
-  if(!headers.some(h=>normLooseText(h).replace(/\s+/g,'_')==='data_fim_ext')){
-    const actualIndex=headers.findIndex(h=>normLooseText(h).replace(/\s+/g,'_')==='data_fim_real');
-    headers.splice(actualIndex>=0?actualIndex:headers.length,0,'Data_Fim_Ext');
   }
   if(!headers.some(h=>normLooseText(h).replace(/\s+/g,'_')==='objetivo_projeto')) headers.push('Objetivo_Projeto');
   const dataRows=DATA.projetos.map(p=>headers.map(h=>projetoCellFor(h,p)));
@@ -2890,8 +2905,6 @@ function normalizeProjeto(r){
     'Data final'        : excelDate(r.Data_Fim),
     'Data final planejada': excelDate(r.Data_Fim_Plan||r['Data final planejada']||r.Planned_End),
     Data_Fim_Plan        : excelDate(r.Data_Fim_Plan||r['Data final planejada']||r.Planned_End),
-    'Data final estendida': excelDate(r.Data_Fim_Ext||r['Data final estendida']||r.Extended_End),
-    Data_Fim_Ext         : excelDate(r.Data_Fim_Ext||r['Data final estendida']||r.Extended_End),
      'Data final real'   : excelDate(r.Data_Fim_Real),
     Data_Fim_Real       : excelDate(r.Data_Fim_Real),
     'DuraÃ§Ã£o (meses)'   : r.Duracao_Meses||'',
@@ -3451,6 +3464,9 @@ function renderPortfolio(){
 
   const alerts=document.getElementById('alerts-container');
   alerts.innerHTML='';
+  const overdueProjs=gProjs.filter(p=>allMarcos.some(m=>m.Projeto===p.Projeto&&m._bucket==='Overdue'));
+  if(overdueProjs.length)
+    alerts.innerHTML+=`<div class="alert-box alert-red">${overdueProjs.length} ${t('alert_overdue')}: ${overdueProjs.map(p=>p.Projeto).join(', ')}</div>`;
 
   const thead=document.getElementById('projects-thead');
   thead.innerHTML=`<tr>
@@ -3466,7 +3482,6 @@ function renderPortfolio(){
     <th>${t('col_time')}</th>
     <th>${t('col_start')}</th>
     <th>${t('col_baseline_end')}</th>
-    <th>${t('col_extended_end')}</th>
     <th>${t('col_planned_end')}</th>
     <th>${t('col_end')}</th>
   </tr>`;
@@ -3497,7 +3512,6 @@ function renderPortfolio(){
       </div></td>
       <td class="fs-12 color-ink3">${FMTD(projectStartValue(p))}</td>
        <td class="fs-12 color-ink3">${FMTD(p['Data final'])}</td>
-       <td class="fs-12 color-ink3">${FMTD(p['Data final estendida'])}</td>
        <td class="fs-12 color-ink3">${FMTD(p['Data final planejada'])}</td>
        <td class="fs-12 color-ink3">${FMTD(p['Data final real'])}</td>
     </tr>`;
@@ -3934,11 +3948,11 @@ function renderProjectDetail(pid){
         <tr><td style="padding:6px 0;color:var(--ink3);">NÂº ANP</td><td class="fw-600">${proj['NÃºmero ANP']||'â€”'}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Gerente':'Project Manager'}</td><td>${proj['Project Manager']||'â€”'}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">INV Manager</td><td>${proj.Gestor||'â€”'}</td></tr>
-        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'InÃ­cio':'Start Date'}</td><td>${FMTD(projectStartValue(proj))}</td></tr>
-        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Fim (Baseline)':'Baseline End Date'}</td><td>${FMTD(proj['Data final'])}</td></tr>
-        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Fim estendido':'Extended End Date'}</td><td>${FMTD(proj['Data final estendida'])}</td></tr>
-        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Entrega planejada':'Planned End Date'}</td><td>${FMTD(proj['Data final planejada'])}</td></tr>
-        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Fim real':'Actual End Date'}</td><td>${FMTD(proj['Data final real'])}</td></tr>
+        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'InÃ­cio':'Start'}</td><td>${FMTD(projectStartValue(proj))}</td></tr>
+        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Fim (Baseline)':'Baseline End'}</td><td>${FMTD(proj['Data final'])}</td></tr>
+        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Entrega planejada':'Planned End'}</td><td>${FMTD(proj['Data final planejada'])}</td></tr>
+        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Fim real':'Actual End'}</td><td>${FMTD(proj['Data final real'])}</td></tr>
+        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'DuraÃ§Ã£o':'Duration'}</td><td>${proj['DuraÃ§Ã£o (meses)']||'â€”'} ${L?'meses':'months'}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">Status</td><td>${projectStatusSelect(proj)}</td></tr>
       </table>
     </div>
@@ -4309,20 +4323,14 @@ function milestoneValueForHeader(m,header){
 function renderMilestones(){
   const pFilter=document.getElementById('ms-project-filter').value;
   const sFilter=document.getElementById('ms-status-filter').value;
+  const search=(document.getElementById('ms-search').value||'').toLowerCase();
+  toggleMilestoneDateInputs(false);
 
   let marcos=DATA.marcos.slice();
   if(pFilter!=='ALL') marcos=marcos.filter(m=>m.Projeto===pFilter);
   if(sFilter!=='ALL') marcos=marcos.filter(m=>String(m.Status||'').trim()===sFilter);
-
-  // Keep the milestone list in Planned Delivery order; undated/suspended items stay at the end.
-  marcos.sort((a,b)=>{
-    const da=parseMilestoneDate(milestoneForecastValue(a));
-    const db=parseMilestoneDate(milestoneForecastValue(b));
-    const ta=da&&!isNaN(da.getTime())?da.getTime():Number.POSITIVE_INFINITY;
-    const tb=db&&!isNaN(db.getTime())?db.getTime():Number.POSITIVE_INFINITY;
-    if(ta!==tb) return ta-tb;
-    return String(a.ID||a.Codigo||'').localeCompare(String(b.ID||b.Codigo||''),undefined,{numeric:true,sensitivity:'base'});
-  });
+  marcos=marcos.filter(m=>milestoneForecastMatchesDateFilter(m));
+  if(search) marcos=marcos.filter(m=>milestoneDescription(m).toLowerCase().includes(search)||(m.ID||'').toLowerCase().includes(search));
 
   const sf=document.getElementById('ms-status-filter');
   if(sf&&!sf.dataset.populated){
@@ -4702,11 +4710,9 @@ function rubProjectMonthKeys(pid){
   const proj=DATA.projetos.find(p=>p.Projeto===pid);
   const startKey=rubDateMonthKey(projectStartValue(proj));
   const todayKey=rubDateMonthKey(new Date());
-  const plannedEndKey=rubDateMonthKey(proj && (proj['Data final planejada']||proj.Data_Fim_Plan||proj.Planned_End));
-  const endKey=plannedEndKey && plannedEndKey>todayKey ? plannedEndKey : todayKey;
-  if(startKey && endKey){
+  if(startKey && todayKey){
     let [y,m]=startKey.split('-').map(n=>parseInt(n,10));
-    const [endY,endM]=endKey.split('-').map(n=>parseInt(n,10));
+    const [endY,endM]=todayKey.split('-').map(n=>parseInt(n,10));
     while(y<endY || (y===endY && m<=endM)){
       keys.add(`${y}-${String(m).padStart(2,'0')}`);
       m++;
@@ -4925,7 +4931,7 @@ function renderRubricas(){
   if(rendBtn){
     rendBtn.disabled = !canEdit;
     rendBtn.style.opacity = canEdit ? '1' : '0.55';
-    document.getElementById('lbl-rub-rend').textContent = L ? 'Adicionar rendimento' : 'Add Monthly Income';
+    document.getElementById('lbl-rub-rend').textContent = L ? 'Adicionar rendimento' : 'Add income';
   }
 
   // Filter data
@@ -5328,7 +5334,7 @@ function rubApplyRendimentoChange(proj, month, exec, newVal){
     if(r.Executor!==executor) return true;
     return false;
   });
-  if(Number.isFinite(newVal) && Math.abs(newVal)>0.005){
+  if(newVal>0){
     DATA.rendimento.push({
       Projeto:proj, Executor:executor, Ano:year, 'MÃªs':monthName, 'MÃƒÂªs':monthName,
       Data:`${year}-${mo}-01`, Valor_Rendido:newVal
@@ -5359,7 +5365,7 @@ function openRubRendimentoModal(){
   const currentKey=rubDateMonthKey(new Date());
   const [currentYear,currentMonth]=currentKey.split('-');
   const yearOptions=rubProjectYearOptions(pid);
-  document.getElementById('modal-rub-rend-title').textContent=L?'Adicionar rendimento mensal':'Add Monthly Income';
+  document.getElementById('modal-rub-rend-title').textContent=L?'Adicionar rendimento mensal':'Add monthly income';
   document.getElementById('lbl-rub-rend-project').textContent=L?'Projeto':'Project';
   document.getElementById('lbl-rub-rend-executor').textContent='Executor';
   document.getElementById('lbl-rub-rend-year').textContent=L?'Ano':'Year';
@@ -5392,7 +5398,7 @@ function populateRubRendimentoValue(){
   const input=document.getElementById('rub-rend-value');
   if(input){
     input.dataset.original=String(value);
-    input.value=Number.isFinite(value)&&Math.abs(value)>0.005?NUMBER_EN.format(value):'';
+    input.value=value?String(value):'';
   }
 }
 
@@ -5403,10 +5409,8 @@ async function saveRubRendimentoModal(){
   const month=rubSelectedRendimentoMonth();
   const input=document.getElementById('rub-rend-value');
   if(!pid||!exec||!month||!input) return;
-  const original=parseEnglishNumber(input.dataset.original||'0')||0;
-  const raw=String(input.value||'').trim();
-  const newVal=raw===''?0:parseEnglishNumber(raw);
-  if(!Number.isFinite(newVal)){alert(L?'Informe um valor numerico valido.':'Enter a valid numeric value.');return;}
+  const original=parseFloat(input.dataset.original||'0')||0;
+  const newVal=parseFloat(input.value)||0;
   if(Math.abs(newVal-original)<0.005){
     closeModal('rub-rend-modal');
     return;
@@ -5737,6 +5741,43 @@ async function runGerarRelatorio(){
   }finally{
     if(btn) btn.disabled=false;
     if(lbl) lbl.textContent='Generate .docx';
+  }
+}
+
+async function ensureReportRequestsSheet(){
+  const name='Report_Requests';
+  const check=await graphFetch(`${excelApiBase()}/worksheets('${name}')`);
+  if(check.ok) return;
+  const create=await graphFetch(`${excelApiBase()}/worksheets`,'POST',{name});
+  if(!create.ok && create.status!==409){
+    const e=await create.json().catch(()=>({}));
+    throw new Error(`Could not create Report_Requests sheet: ${e.error?.message||create.status}`);
+  }
+  await excelPatchRange(name,'A1:H1',[['Request_ID','Requested_At','Reporting_Period','Scope','Projects','Status','Readiness','Agent_Notes']]);
+}
+
+async function prepareReportRequest(){
+  const mesAno=_rptGetMesAno();
+  if(!mesAno){alert('Please select a month and year.');return;}
+  const projects=[...document.querySelectorAll('#rpt-project-checks input[type=checkbox]')].filter(cb=>cb.checked).map(cb=>cb.value);
+  if(!projects.length){alert('Please select at least one project.');return;}
+  const btn=document.getElementById('btn-rpt-prepare');
+  const label=document.getElementById('btn-rpt-prepare-label');
+  if(btn) btn.disabled=true;
+  if(label) label.textContent='Saving request...';
+  try{
+    await ensureReportRequestsSheet();
+    const id='KRN-'+new Date().toISOString().replace(/[-:TZ.]/g,'').slice(0,14);
+    const row=[id,new Date().toISOString(),mesAno,'Portfolio',projects.join(', '),'Requested','Pending','Awaiting agent readiness check'];
+    await appendExcelRow('Report_Requests',row);
+    alert(`Report request ${id} saved. The agent can now prepare the information-readiness report before drafting.`);
+    closeModal('report-modal');
+  }catch(e){
+    alert('Could not save report request: '+e.message);
+    console.error(e);
+  }finally{
+    if(btn) btn.disabled=false;
+    if(label) label.textContent='Prepare report request';
   }
 }
 
@@ -6500,26 +6541,8 @@ async function rewriteAtividadesSheetFromMemory(){
     return '';
   };
 
-  // Update only the selected project's row. Rewriting the complete sheet can
-  // fail or erase workbook columns when Atividades has extra fields.
-  const resp = await graphFetch(`${excelApiBase()}/worksheets/${encodeURIComponent(sheet)}/usedRange(valuesOnly=true)`);
-  if(!resp.ok) throw new Error(`Excel GET ${sheet}: ${resp.status}`);
-  const used = await resp.json();
-  const values = used.values || [];
-  const headerRow = values[0] || headers;
-  const rec = _getAtividadeRecord();
-  if(!rec) throw new Error('No activity record selected for publication.');
-  const row = headerRow.map(h=>colFor(h,rec));
-  const projectCol = headerRow.indexOf('Projeto');
-  const dateCol = headerRow.indexOf('Datas');
-  let targetRow = -1;
-  for(let i=1;i<values.length;i++){
-    const rawDate = values[i]?.[dateCol];
-    const rawProject = normalizeProjectId(values[i]?.[projectCol]||'');
-    if(rawProject===rec.Projeto && excelDate(rawDate)===rec.Datas){ targetRow=i+1; break; }
-  }
-  if(targetRow<0) targetRow=values.length+1;
-  await excelPatchRange(sheet, `A${targetRow}:${colLetter(headerRow.length)}${targetRow}`, [row]);
+  const rows = (DATA.atividades||[]).map(rec=>headers.map(h=>colFor(h,rec)));
+  await rewriteExcelSheet(sheet, headers, rows);
 }
 
 function renderSMs(){
@@ -6784,7 +6807,7 @@ function renderSMImportPreview(){
     const suggestion=smImportSuggestedExecutor(pid,group.sourceExecutor,executors);
     const options=[`<option value="">${lang==='pt'?'Selecione o executor':'Select executor'}</option>`,...executors.map(executor=>`<option value="${escapeAttr(executor)}"${executor===suggestion?' selected':''}>${escapeHtml(executor)}</option>`)].join('');
     const total=group.rows.reduce((sum,row)=>sum+(parseFloat(row.value)||0),0);
-    const rows=group.rows.map((row,rowIndex)=>`<tr><td class="fw-600 fs-12 color-ink3">${escapeHtml(row.aba||'-')}</td><td>${escapeHtml(row.category)}</td><td><input type="text" inputmode="decimal" class="form-input" data-sm-import-value="${index}:${rowIndex}" value="${escapeAttr(SM_INPUT_NUMBER.format(Number(row.value)||0))}" onblur="formatSMNumberInput(this)" style="min-width:150px;text-align:right;"></td></tr>`).join('');
+    const rows=group.rows.map((row,rowIndex)=>`<tr><td class="fw-600 fs-12 color-ink3">${escapeHtml(row.aba||'-')}</td><td>${escapeHtml(row.category)}</td><td><input type="number" min="0" step="0.01" class="form-input" data-sm-import-value="${index}:${rowIndex}" value="${escapeAttr(row.value)}" style="min-width:150px;text-align:right;"></td></tr>`).join('');
     return `<div class="card" style="padding:10px;margin-top:10px;box-shadow:none;"><div class="form-grid" style="align-items:end;"><div><div class="form-label">${lang==='pt'?'Executor extraído':'Excel executor'}</div><div class="fw-600">${escapeHtml(group.sourceExecutor)}</div></div><div class="form-group" style="margin:0;"><label class="form-label">${lang==='pt'?'Executor na base do painel':'Panel executor'}</label><select class="form-select" data-sm-import-group="${index}">${options}</select></div><div class="text-right fs-12 color-ink3">${lang==='pt'?'Total extraído':'Extracted total'}<br><strong>${SM_MONEY_FULL.format(total)}</strong></div></div><div class="table-scroll" style="max-height:260px;margin-top:8px;border:1px solid var(--border);border-radius:6px;"><table style="font-size:12px;"><thead><tr><th>SHEET</th><th>${lang==='pt'?'Categoria':'Category'}</th><th class="text-right">${lang==='pt'?'Valor a importar':'Value to import'}</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }).join('');
   preview.innerHTML=`<div class="card" style="padding:12px;border-color:var(--amber);"><div class="fw-600">${lang==='pt'?'Prévia da importação':'Import preview'} · ${escapeHtml(smImportedPayload.smNumber)}</div><div class="fs-12 color-ink3" style="margin-top:3px;">${escapeHtml(smImportedPayload.fileName)}. Revise executor e valores; nenhum dado será salvo até clicar em Salvar SM.</div>${groups}<div style="display:flex;gap:8px;margin-top:10px;"><button type="button" class="btn btn-primary btn-sm" onclick="applySMImport()">${lang==='pt'?'Aplicar à SM':'Apply to SM'}</button><button type="button" class="btn btn-secondary btn-sm" onclick="clearSMImportPreview()">${lang==='pt'?'Cancelar':'Cancel'}</button></div></div>`;
@@ -6810,7 +6833,7 @@ function applySMImport(){
   for(let groupIndex=0;groupIndex<smImportedPayload.groups.length;groupIndex++){
     const group=smImportedPayload.groups[groupIndex], executor=mappings[group.sourceExecutor];
     for(let rowIndex=0;rowIndex<group.rows.length;rowIndex++){
-      const row=group.rows[rowIndex], input=document.querySelector(`#sm-import-preview input[data-sm-import-value="${groupIndex}:${rowIndex}"]`), raw=String(input?.value??row.value).trim(), value=raw===''?0:parseSMInputValue(raw);
+      const row=group.rows[rowIndex], input=document.querySelector(`#sm-import-preview input[data-sm-import-value="${groupIndex}:${rowIndex}"]`), raw=String(input?.value??row.value).trim(), value=raw===''?0:parseFloat(raw);
       if(!Number.isFinite(value)||value<0){alert(lang==='pt'?`Revise o valor de ${row.category}.`:`Review the value for ${row.category}.`);return;}
       imported.push({cat:row.category,executor,valor:value});
     }
@@ -7071,7 +7094,7 @@ function updateProjectDuration(){
 }
 function openProjectModal(){
   editingProjectId=null;
-  ['pm-codigo','pm-anp','pm-titulo','pm-executor','pm-executor2','pm-pmanager','pm-inicio','pm-fim','pm-fimplan','pm-fimext','pm-fimreal','pm-duracao','pm-valor']
+  ['pm-codigo','pm-anp','pm-titulo','pm-executor','pm-executor2','pm-pmanager','pm-inicio','pm-fim','pm-fimplan','pm-fimreal','pm-duracao','pm-valor']
     .forEach(id=>{const el=document.getElementById(id); if(el) el.value='';});
   const gestor=document.getElementById('pm-gestor'); if(gestor) gestor.value='Yiannis';
   const status=document.getElementById('pm-status'); if(status) status.value='Em andamento';
@@ -7106,7 +7129,6 @@ function openProjectEditModal(pid){
   setV('pm-inicio', (String(projectStartValue(p)||'').split('T')[0]));
   setV('pm-fim', (String(p['Data final']||'').split('T')[0]));
   setV('pm-fimplan', (String(p['Data final planejada']||p.Data_Fim_Plan||'').split('T')[0]));
-  setV('pm-fimext', (String(p['Data final estendida']||p.Data_Fim_Ext||'').split('T')[0]));
   setV('pm-fimreal', (String(p['Data final real']||'').split('T')[0]));
   setV('pm-duracao', p['DuraÃ§Ã£o (meses)']||p.Duracao_Meses||'');
   setV('pm-valor', p['Planned Value (R$)']||p.Valor_PTRB||'');
@@ -7143,7 +7165,6 @@ async function saveProjectEdits(){
   const inicio=document.getElementById('pm-inicio').value;
   const fim=document.getElementById('pm-fim').value;
   const fimplan=document.getElementById('pm-fimplan').value;
-  const fimext=document.getElementById('pm-fimext').value;
   const fimreal=document.getElementById('pm-fimreal').value;
   const duracao=projectDurationMonths(inicio,fimreal||fimplan);
   const valor=parseEnglishNumber(document.getElementById('pm-valor').value);
@@ -7171,7 +7192,6 @@ async function saveProjectEdits(){
     'Data de inÃ­cio ':inicio,
     'Data final':fim,
     'Data final planejada':fimplan||'', Data_Fim_Plan:fimplan||'',
-    'Data final estendida':fimext||'', Data_Fim_Ext:fimext||'',
     'Data final real':fimreal||'', Data_Fim_Real:fimreal||'',
     'DuraÃ§Ã£o (meses)':duracao||'', Duracao_Meses:duracao||'',
     'Planned Value (R$)':valor, Valor_PTRB:valor,
@@ -7283,7 +7303,6 @@ async function saveNewProject(){
   const inicio=document.getElementById('pm-inicio').value;
   const fim=document.getElementById('pm-fim').value;
   const fimplan=document.getElementById('pm-fimplan').value;
-  const fimext=document.getElementById('pm-fimext').value;
   const fimreal=document.getElementById('pm-fimreal').value;
   const duracao=projectDurationMonths(inicio,fimreal||fimplan);
   const valor=parseEnglishNumber(document.getElementById('pm-valor').value);
@@ -7329,7 +7348,6 @@ async function saveNewProject(){
     'Data de início ':inicio,
     'Data final':fim,
     'Data final planejada':fimplan||'', Data_Fim_Plan:fimplan||'',
-    'Data final estendida':fimext||'', Data_Fim_Ext:fimext||'',
     'Data final real':fimreal||'', Data_Fim_Real:fimreal||'',
     'Duração (meses)':duracao||'', Duracao_Meses:duracao||'',
     'Planned Value (R$)':valor, Valor_PTRB:valor,
@@ -7423,7 +7441,7 @@ async function saveGasto(){
 }
 
 // ===================== MODAL: SM =====================
-  const SM_MONEY_FULL=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const SM_MONEY_FULL=new Intl.NumberFormat('en-US',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2});
   const SM_INPUT_NUMBER=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   function parseSMInputValue(value){ const raw=String(value??'').trim().replace(/,/g,''); if(!raw)return NaN; const parsed=Number(raw); return Number.isFinite(parsed)?parsed:NaN; }
   function formatSMNumberInput(input){ const value=parseSMInputValue(input?.value); if(input&&Number.isFinite(value))input.value=SM_INPUT_NUMBER.format(value); }
@@ -7493,7 +7511,7 @@ function syncSMIncomeForExecutor(){
   const pid=document.getElementById('sm-project')?.value||'', number=document.getElementById('sm-number')?.value.trim()||'', executor=smSelectedExecutor(pid);
   const uso=getUsoRendimentoForSM(pid,number,executor), income=document.getElementById('sm-income-enabled'), value=document.getElementById('sm-income-value');
   if(income) income.checked=!!uso;
-  if(value) value.value=uso?(SM_INPUT_NUMBER.format(parseFloat(uso.Valor_Utilizado||0)||0)):'';
+  if(value) value.value=uso?(parseFloat(uso.Valor_Utilizado||0)||''):'';
   toggleSMIncomeUsage();
 }
 function smExecutorChanged(){ captureSMVisibleDraft(smVisibleExecutor); onSMProjectChange(); syncSMIncomeForExecutor(); }
@@ -7507,7 +7525,7 @@ function resetSMModalIdentity(){
 function openSMModal(pid){
   editingSMIdx=null; resetSMModalIdentity(); smDraftItems.clear(); clearSMImportPreview();
   ['sm-number','sm-date-submissao','sm-date-aprovacao','sm-income-value'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
-   const status=document.getElementById('sm-status'); if(status)status.value='Approved';
+   const status=document.getElementById('sm-status'); if(status)status.value='Under review';
   const income=document.getElementById('sm-income-enabled'); if(income)income.checked=false;
   const title=document.getElementById('modal-sm-title'); if(title)title.textContent='Nova Solicitação de Mudança (SM)';
   const project=document.getElementById('sm-project'); if(project&&pid)project.value=pid;
@@ -7624,9 +7642,8 @@ async function deleteSM(){
   }
 }
 async function saveSM(){
-  const pid=document.getElementById('sm-project').value,smNum=document.getElementById('sm-number').value.trim(),dataSubmissao=document.getElementById('sm-date-submissao').value,statusValue=document.getElementById('sm-status').value,status=smNormalizedStatus(statusValue),dataAprovacao=document.getElementById('sm-date-aprovacao').value,isFinal=smStatusAllowsFinancialData(status);
+  const pid=document.getElementById('sm-project').value,smNum=document.getElementById('sm-number').value.trim(),dataSubmissao=document.getElementById('sm-date-submissao').value,status=smNormalizedStatus(document.getElementById('sm-status').value),dataAprovacao=document.getElementById('sm-date-aprovacao').value,isFinal=smStatusAllowsFinancialData(status);
   if(!pid||!smNum){alert('Preencha Projeto e Numero da SM.');return;}
-  if(!['Approved','Rejected'].includes(statusValue)){alert(lang==='pt'?'Selecione Aprovada ou Rejeitada para a SM.':'Select Approved or Rejected for the SM.');return;}
   const oldSol=(editingSMIdx!==null&&DATA.solicitacoes[editingSMIdx])?DATA.solicitacoes[editingSMIdx]:null;
   const oldPid=oldSol?.Projeto||pid,oldNumber=oldSol?.Numero||oldSol?.['SM#']||smNum;
   if(smDuplicateSolicitacaoIndex(pid,smNum,editingSMIdx)>=0){alert(lang==='pt'?'Já existe uma SM com este número para o projeto selecionado. Use um número diferente ou edite a SM existente.':'An SM with this number already exists for the selected project. Use a different number or edit the existing SM.');return;}
@@ -7636,7 +7653,7 @@ async function saveSM(){
     if(oldSol&&smHasSavedItems(oldPid,oldNumber)&&!confirm(lang==='pt'?'Esta SM já possui rubricas. Deseja substituir os valores financeiros existentes pelos valores atuais?':'This change request already has budget lines. Replace the existing financial values with the current values?')) return;
     if(!dataAprovacao){alert(lang==='pt'?'Informe a data de aprovação/rejeição.':'Enter the approval/rejection date.');return;}
   }
-  const useIncome=isFinal&&!!document.getElementById('sm-income-enabled')?.checked,incomeValue=useIncome?(parseSMInputValue(document.getElementById('sm-income-value')?.value)||0):0,linhas=isFinal?[...smDraftItems.values()]:[];
+  const useIncome=isFinal&&!!document.getElementById('sm-income-enabled')?.checked,incomeValue=useIncome?(parseFloat(document.getElementById('sm-income-value')?.value)||0):0,linhas=isFinal?[...smDraftItems.values()]:[];
   if(useIncome&&incomeValue<=0){alert('Informe o valor do rendimento utilizado.');return;}
   if(isFinal&&!linhas.length){alert(lang==='pt'?'Informe ou importe ao menos uma rubrica final.':'Enter or import at least one final budget line.');return;}
   const smItensHeaders=(DATA._headers&&DATA._headers.SM_Itens&&DATA._headers.SM_Itens.length)?DATA._headers.SM_Itens:['Projeto','Numero_SM','Categoria','Valor','Executor'];
