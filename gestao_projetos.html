@@ -676,6 +676,18 @@ tr:hover td{background:var(--surface3);}
 }
 .modal-title{font-family:'DM Sans',sans-serif;font-size:20px;margin-bottom:20px;color:var(--ink);}
 .modal-footer{display:flex;justify-content:flex-end;gap:10px;margin-top:24px;padding-top:16px;border-top:1px solid var(--border);}
+.trl-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 18px;}
+.trl-summary-item{background:var(--surface2);border-radius:9px;padding:13px 16px;}
+.trl-summary-item.current{background:#e4f0f8;}
+.trl-summary-item span{display:block;font-size:12px;color:var(--ink3);margin-bottom:4px;}
+.trl-summary-item strong{font-size:25px;color:var(--ink);}
+.trl-scale{display:flex;align-items:center;gap:6px;white-space:nowrap;}
+.trl-dot{display:inline-block;width:14px;height:14px;border-radius:50%;background:#dce4eb;flex:none;}
+.trl-dot.done{background:#0b4a6e;}.trl-dot.planned{background:#5e9bc9;}
+.trl-legend{display:flex;flex-wrap:wrap;gap:16px;align-items:center;color:var(--ink3);font-size:11px;margin-top:12px;}
+.trl-legend span{display:inline-flex;align-items:center;gap:6px;}
+.trl-edit-row{display:grid;grid-template-columns:minmax(180px,1fr) 85px 85px 36px;gap:8px;align-items:center;margin:8px 0;}
+@media(max-width:650px){.trl-summary-item{padding:10px}.trl-summary-item strong{font-size:20px}.trl-edit-row{grid-template-columns:minmax(130px,1fr) 66px 66px 30px;gap:5px}}
 
 /* ===================== FORM ELEMENTS ===================== */
 .form-group{margin-bottom:16px;}
@@ -897,7 +909,7 @@ tr:hover td{background:var(--surface3);}
       Entrar com Microsoft
     </button>
   </div>
-  <div class="login-version">Versão da ferramenta atualizada em 31/07/2026</div>
+  <div class="login-version">Versão da ferramenta atualizada em 29/11/2026</div>
 </div>
 
 <!-- ===================== LOADING OVERLAY ===================== -->
@@ -964,7 +976,7 @@ tr:hover td{background:var(--surface3);}
         </div>
       </div>
       <button class="btn-logout" onclick="fazerLogout()">Logout (Excel)</button>
-      <div class="sidebar-version">Versão da ferramenta atualizada em 31/07/2026</div>
+      <div class="sidebar-version">Versão da ferramenta atualizada em 29/11/2026</div>
     </div>
   </aside>
 
@@ -1611,6 +1623,29 @@ tr:hover td{background:var(--surface3);}
 </div>
 
 
+<div class="modal-overlay" id="trl-modal">
+  <div class="modal" style="max-width:850px;">
+    <h2 class="modal-title" id="trl-modal-title">TRL assessment</h2>
+    <p id="trl-modal-help" style="font-size:12px;color:var(--ink3);margin:-8px 0 18px;"></p>
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label" id="trl-date-label" for="trl-meeting-date">Monthly meeting date *</label><input class="form-input" type="date" id="trl-meeting-date" onchange="onTrlDateChange()"></div>
+      <div class="form-group"><label class="form-label" id="trl-source-label" for="trl-source">Source</label><input class="form-input" id="trl-source" placeholder="Monthly meeting / minutes"></div>
+    </div>
+    <div class="form-label" id="trl-overall-label" style="font-size:14px;margin:8px 0 10px;">Project overall</div>
+    <div class="form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+      <div class="form-group"><label class="form-label" id="trl-initial-label" for="trl-initial">Initial TRL *</label><input class="form-input" type="number" min="1" max="9" step="1" id="trl-initial"></div>
+      <div class="form-group"><label class="form-label" id="trl-current-label" for="trl-current">Current TRL *</label><input class="form-input" type="number" min="1" max="9" step="1" id="trl-current"></div>
+      <div class="form-group"><label class="form-label" id="trl-target-label" for="trl-target">Target TRL *</label><input class="form-input" type="number" min="1" max="9" step="1" id="trl-target"></div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 8px;">
+      <div class="form-label" id="trl-deliverables-label" style="font-size:14px;margin:0;">Work packages / deliverables</div>
+      <button class="btn btn-secondary btn-sm" type="button" id="trl-add-label" onclick="addTrlEditRow()">Add row</button>
+    </div>
+    <div id="trl-edit-rows"></div>
+    <div class="modal-footer"><button class="btn btn-secondary" type="button" onclick="closeModal('trl-modal')" id="trl-cancel-label">Cancel</button><button class="btn btn-primary" type="button" onclick="saveTrlAssessment()" id="trl-save-label">Save assessment</button></div>
+  </div>
+</div>
+
 <script>
 // ===================== CONFIGURAÃ‡ÃƒO =====================
 const CLIENT_ID    = 'd86f175d-2548-4d9f-b33a-57cda630412a';
@@ -1747,6 +1782,7 @@ let DATA = {
   categorias:[],
   rendimento:[],
   uso_rendimento:[],
+  trl:[],
   prestacoes:[]
 };
 let milestonesChanged = false;
@@ -2846,6 +2882,7 @@ const EXCEL_SHEETS = {
   'Uso_Rendimento'     : { key:'uso_rendimento', norm: normalizeUsoRendimento },
   'Categorias_ANP'     : { key:'categorias',     norm: normalizeCategoria     },
   'Atividades'         : { key:'atividades',     norm: normalizeAtividade     },
+  'TRL'                : { key:'trl',            norm: normalizeTrl           },
 };
 
 // Converte serial do Excel OU string ISO para YYYY-MM-DD
@@ -3029,7 +3066,169 @@ function normalizeAtividade(r){
   };
 }
 
+const TRL_HEADERS=['Projeto','Data_Reuniao','Escopo','Entrega','TRL_Inicial','TRL_Atual','TRL_Meta','Fonte','Ordem'];
+function trlLevel(value){
+  if(value===''||value===null||value===undefined) return '';
+  const n=Number(value);
+  return Number.isInteger(n)&&n>=1&&n<=9?n:'';
+}
+function normalizeTrl(r){
+  return {
+    Projeto:normalizeProjectId(r.Projeto||''),
+    Data_Reuniao:excelDate(r.Data_Reuniao),
+    Escopo:String(r.Escopo||'').trim(),
+    Entrega:String(r.Entrega||'').trim(),
+    TRL_Inicial:trlLevel(r.TRL_Inicial),
+    TRL_Atual:trlLevel(r.TRL_Atual),
+    TRL_Meta:trlLevel(r.TRL_Meta),
+    Fonte:String(r.Fonte||'').trim(),
+    Ordem:Number(r.Ordem)||0,
+  };
+}
+function trlCellFor(header,row){
+  if(header==='Data_Reuniao') return isoToExcelSerial(row.Data_Reuniao);
+  return Object.prototype.hasOwnProperty.call(row,header)?row[header]:'';
+}
+function trlSnapshot(pid,cutoff='9999-12-31'){
+  const overall=(DATA.trl||[]).filter(r=>r.Projeto===pid&&r.Escopo==='Projeto'&&r.Data_Reuniao&&r.Data_Reuniao<=cutoff)
+    .sort((a,b)=>b.Data_Reuniao.localeCompare(a.Data_Reuniao))[0];
+  if(!overall) return null;
+  const rows=(DATA.trl||[]).filter(r=>r.Projeto===pid&&r.Data_Reuniao===overall.Data_Reuniao&&r.Escopo==='Entrega')
+    .sort((a,b)=>(a.Ordem||0)-(b.Ordem||0)||a.Entrega.localeCompare(b.Entrega));
+  return {overall,rows};
+}
+function trlReportCutoff(mesAno){
+  const iso=_rptMesISO(mesAno);
+  const year=Number(iso.slice(0,4)),month=Number(iso.slice(5,7));
+  return new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
+}
+function trlDateLabel(iso){
+  return iso&&/^\d{4}-\d{2}-\d{2}$/.test(iso)?iso.slice(8,10)+'.'+iso.slice(5,7)+'.'+iso.slice(0,4):'';
+}
+function trlDots(current,target){
+  const c=trlLevel(current),t=trlLevel(target);
+  return '<span class="trl-scale" aria-label="TRL '+(c||'?')+' of 9; target '+(t||'?')+'">'+
+    Array.from({length:9},(_,i)=>{const level=i+1;return '<i class="trl-dot'+(c&&level<=c?' done':t&&level<=t?' planned':'')+'" title="TRL '+level+'"></i>';}).join('')+'</span>';
+}
+function renderTrlSection(pid,L){
+  const snapshot=trlSnapshot(pid);
+  const label=L?'Maturidade tecnológica (TRL)':'Technology Readiness Level (TRL)';
+  const editLabel=L?'Registrar avaliação':'Record assessment';
+  const header='<div class="table-header"><div class="table-title">'+label+'</div><button class="btn btn-secondary btn-sm no-print" type="button" onclick="openTrlModal()">'+editLabel+'</button></div>';
+  if(window.EXCEL_LOAD_REPORT?.TRL?.status==='ERROR') return '<section class="table-card" style="margin-bottom:20px;">'+header+'<div class="empty-state" style="margin:16px;">'+(L?'Não foi possível carregar os dados de TRL. Atualize a página antes de registrar uma avaliação ou gerar o relatório.':'TRL data could not be loaded. Refresh the page before recording an assessment or generating the report.')+'</div></section>';
+  if(!snapshot) return '<section class="table-card" style="margin-bottom:20px;">'+header+'<div class="empty-state" style="margin:16px;">'+(L?'Nenhuma avaliação de TRL registrada.':'No TRL assessment recorded.')+'</div></section>';
+  const {overall,rows}=snapshot;
+  const level=v=>v===''?'—':String(v);
+  const date=trlDateLabel(overall.Data_Reuniao);
+  const summary='<div class="trl-summary">'+
+    [[L?'TRL inicial':'Initial TRL',overall.TRL_Inicial],[L?'TRL atual':'Current TRL',overall.TRL_Atual],[L?'TRL meta':'Target TRL',overall.TRL_Meta]]
+      .map(([name,value],i)=>'<div class="trl-summary-item'+(i===1?' current':'')+'"><span>'+name+'</span><strong>'+level(value)+'</strong></div>').join('')+'</div>';
+  const dataRows=rows.map(r=>'<tr><td>'+escapeHtml(r.Entrega)+'</td><td>'+trlDots(r.TRL_Atual,r.TRL_Meta)+'</td><td class="fw-600">'+level(r.TRL_Atual)+' → '+level(r.TRL_Meta)+'</td></tr>').join('');
+  const overallRow='<tr style="background:#e8f0f8;font-weight:600;"><td>'+(L?'Projeto (visão geral)':'Project overall')+'</td><td>'+trlDots(overall.TRL_Atual,overall.TRL_Meta)+'</td><td>'+level(overall.TRL_Atual)+' → '+level(overall.TRL_Meta)+'</td></tr>';
+  return '<section class="table-card" style="margin-bottom:20px;">'+header+'<div style="padding:0 18px 18px;">'+summary+
+    '<div style="font-size:12px;color:var(--ink3);margin-bottom:14px;">'+(L?'Avaliado na reunião mensal de ':'Assessed at the monthly meeting on ')+escapeHtml(date)+(overall.Fonte?' · '+escapeHtml(overall.Fonte):'')+'</div>'+
+    '<div class="table-scroll"><table><thead><tr><th>'+(L?'Pacote de trabalho / entrega':'Work package / deliverable')+'</th><th>TRL 1–9</th><th>'+(L?'Atual → Meta':'Current → Target')+'</th></tr></thead><tbody>'+dataRows+overallRow+'</tbody></table></div>'+
+    '<div class="trl-legend"><span><i class="trl-dot done"></i>'+(L?'Atingido':'Achieved')+'</span><span><i class="trl-dot planned"></i>'+(L?'Previsto até a meta':'Planned to target')+'</span><span><i class="trl-dot"></i>'+(L?'Acima da meta':'Beyond target')+'</span></div></div></section>';
+}
+
 // â”€â”€â”€ Graph helper â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+let trlModalPid='';
+let trlDraftBase=null;
+function addTrlEditRow(row={}){
+  const L=lang==='pt';
+  document.getElementById('trl-edit-rows').insertAdjacentHTML('beforeend',
+    '<div class="trl-edit-row"><input class="form-input trl-row-name" aria-label="'+(L?'Entrega':'Deliverable')+'" placeholder="'+(L?'Pacote de trabalho / entrega':'Work package / deliverable')+'" value="'+escapeAttr(row.Entrega||'')+'">'+
+    '<input class="form-input trl-row-current" type="number" min="1" max="9" step="1" aria-label="'+(L?'TRL atual':'Current TRL')+'" placeholder="'+(L?'Atual':'Current')+'" value="'+trlLevel(row.TRL_Atual)+'">'+
+    '<input class="form-input trl-row-target" type="number" min="1" max="9" step="1" aria-label="'+(L?'TRL meta':'Target TRL')+'" placeholder="'+(L?'Meta':'Target')+'" value="'+trlLevel(row.TRL_Meta)+'">'+
+    '<button class="btn btn-icon" type="button" aria-label="'+(L?'Remover linha':'Remove row')+'" onclick="this.closest(\'.trl-edit-row\').remove()">×</button></div>');
+}
+function fillTrlModal(snapshot){
+  const overall=snapshot?.overall||{};
+  document.getElementById('trl-initial').value=trlLevel(overall.TRL_Inicial);
+  document.getElementById('trl-current').value=trlLevel(overall.TRL_Atual);
+  document.getElementById('trl-target').value=trlLevel(overall.TRL_Meta);
+  document.getElementById('trl-source').value=overall.Fonte||'';
+  document.getElementById('trl-edit-rows').innerHTML='';
+  (snapshot?.rows||[]).forEach(addTrlEditRow);
+}
+function onTrlDateChange(){
+  const date=document.getElementById('trl-meeting-date').value;
+  const existing=date?trlSnapshot(trlModalPid,date):null;
+  const matched=existing?.overall.Data_Reuniao===date;
+  fillTrlModal(matched?existing:trlDraftBase);
+  document.getElementById('trl-modal-help').textContent=matched
+    ? (lang==='pt'?'Esta data já existe; salvar substituirá somente esta avaliação.':'This meeting date already exists; saving will replace only this assessment.')
+    : (lang==='pt'?'Informe a data da reunião mensal; os valores anteriores foram copiados para facilitar a atualização.':'Enter the monthly meeting date; previous values are copied to make updating easier.');
+}
+function openTrlModal(){
+  trlModalPid=document.getElementById('project-selector').value;
+  if(!trlModalPid) return;
+  const L=lang==='pt';
+  trlDraftBase=trlSnapshot(trlModalPid);
+  document.getElementById('trl-modal-title').textContent=(L?'Avaliação de TRL — ':'TRL assessment — ')+trlModalPid;
+  document.getElementById('trl-date-label').textContent=L?'Data da reunião mensal *':'Monthly meeting date *';
+  document.getElementById('trl-source-label').textContent=L?'Fonte / ata (opcional)':'Source / minutes (optional)';
+  document.getElementById('trl-overall-label').textContent=L?'Projeto (visão geral)':'Project overall';
+  document.getElementById('trl-initial-label').textContent=L?'TRL inicial *':'Initial TRL *';
+  document.getElementById('trl-current-label').textContent=L?'TRL atual *':'Current TRL *';
+  document.getElementById('trl-target-label').textContent=L?'TRL meta *':'Target TRL *';
+  document.getElementById('trl-deliverables-label').textContent=L?'Pacotes de trabalho / entregas':'Work packages / deliverables';
+  document.getElementById('trl-add-label').textContent=L?'Adicionar linha':'Add row';
+  document.getElementById('trl-cancel-label').textContent=L?'Cancelar':'Cancel';
+  document.getElementById('trl-save-label').textContent=L?'Salvar avaliação':'Save assessment';
+  document.getElementById('trl-meeting-date').value='';
+  onTrlDateChange();
+  document.getElementById('trl-modal').classList.add('show');
+}
+async function readTrlSheet(){
+  const response=await graphFetch(`${excelApiBase()}/worksheets/${encodeURIComponent('TRL')}/usedRange(valuesOnly=true)`);
+  if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error?.message||`TRL sheet: HTTP ${response.status}`);}
+  const values=(await response.json()).values||[];
+  const headers=values[0]||[];
+  if(TRL_HEADERS.some(h=>!headers.includes(h))) throw new Error('TRL sheet headers are missing or changed.');
+  const rows=values.slice(1).filter(r=>r.some(v=>v!==null&&v!=='')).map(r=>{
+    const item={};headers.forEach((h,i)=>{item[h]=r[i]??'';});return normalizeTrl(item);
+  });
+  return {headers,rows};
+}
+async function saveTrlAssessment(){
+  const L=lang==='pt',pid=trlModalPid;
+  const date=document.getElementById('trl-meeting-date').value;
+  const initial=trlLevel(document.getElementById('trl-initial').value);
+  const current=trlLevel(document.getElementById('trl-current').value);
+  const target=trlLevel(document.getElementById('trl-target').value);
+  if(!date||!initial||!current||!target){alert(L?'Informe a data da reunião e os três TRLs do projeto (1 a 9).':'Enter the meeting date and all three project TRLs (1–9).');return;}
+  const names=new Set(),detail=[];
+  for(const element of document.querySelectorAll('#trl-edit-rows .trl-edit-row')){
+    const name=element.querySelector('.trl-row-name').value.trim();
+    const c=trlLevel(element.querySelector('.trl-row-current').value);
+    const t=trlLevel(element.querySelector('.trl-row-target').value);
+    if(!name&&!c&&!t) continue;
+    if(!name||!c||!t){alert(L?'Preencha nome, TRL atual e TRL meta em cada entrega.':'Complete name, current TRL and target TRL for each deliverable.');return;}
+    const key=name.toLocaleLowerCase();
+    if(names.has(key)){alert(L?'Há entregas com nomes repetidos.':'Duplicate deliverable names.');return;}
+    names.add(key);
+    detail.push({Projeto:pid,Data_Reuniao:date,Escopo:'Entrega',Entrega:name,TRL_Inicial:'',TRL_Atual:c,TRL_Meta:t,Fonte:'',Ordem:detail.length+1});
+  }
+  const source=document.getElementById('trl-source').value.trim();
+  const overall={Projeto:pid,Data_Reuniao:date,Escopo:'Projeto',Entrega:'',TRL_Inicial:initial,TRL_Atual:current,TRL_Meta:target,Fonte:source,Ordem:0};
+  const button=document.getElementById('trl-save-label');
+  button.disabled=true;
+  try{
+    const latest=await readTrlSheet();
+    const updated=latest.rows.filter(r=>!(r.Projeto===pid&&r.Data_Reuniao===date));
+    updated.push(overall,...detail);
+    updated.sort((a,b)=>a.Projeto.localeCompare(b.Projeto)||a.Data_Reuniao.localeCompare(b.Data_Reuniao)||(a.Ordem||0)-(b.Ordem||0));
+    await rewriteExcelSheet('TRL',latest.headers,updated.map(r=>latest.headers.map(h=>trlCellFor(h,r))));
+    DATA.trl=updated;
+    DATA._headers=DATA._headers||{};
+    DATA._headers.TRL=latest.headers.slice();
+    closeModal('trl-modal');
+    renderProjectDetail(pid);
+  }catch(error){console.error('TRL save failed:',error);alert((L?'Não foi possível salvar a avaliação de TRL: ':'Could not save the TRL assessment: ')+error.message);}
+  finally{button.disabled=false;}
+}
+
 async function graphFetch(pathOrUrl, method='GET', body=null){
   await ensureValidAccessToken();
   const url = pathOrUrl.startsWith('http')
@@ -3268,15 +3467,15 @@ async function carregarExcel(){
       if(!resp.ok){const e=await resp.json().catch(()=>({}));throw new Error(e.error?.message||`HTTP ${resp.status}`);}
       const data = await resp.json();
       const rows = data.values||[];
+      const headers = rows[0]||[];
+      DATA._headers = DATA._headers || {};
+      DATA._headers[sheet] = headers.slice();
       if(rows.length < 2){
         DATA[cfg.key]=[];
         window.EXCEL_LOAD_REPORT[sheet]={status:'EMPTY',count:0};
         console.warn(`âš  ${sheet}: vazio ou sÃ³ cabeÃ§alho`);
         continue;
       }
-      const headers = rows[0];
-      DATA._headers = DATA._headers || {};
-      DATA._headers[sheet] = headers.slice();
       DATA[cfg.key] = rows.slice(1)
         .map((row,rowIndex)=>({row,excelRow:rowIndex+2}))
         .filter(item=>item.row.some(v=>v!==null&&v!==''))
@@ -3289,6 +3488,7 @@ async function carregarExcel(){
       console.log(`âœ“ ${sheet}:`,DATA[cfg.key].length,'linhas');
     }catch(e){
       console.warn(`âœ— ${sheet}:`,e.message);
+      if(sheet==='TRL') DATA.trl=[];
       window.EXCEL_LOAD_REPORT[sheet]={status:'ERROR',error:e.message,count:0};
     }
   }
@@ -3979,6 +4179,8 @@ function renderProjectDetail(pid){
   </div>
 
   <!-- â”€â”€ SECTION: Milestones full table â”€â”€ -->
+  ${renderTrlSection(pid,L)}
+
   <div class="table-card" style="margin-bottom:20px;">
     <div class="table-header">
       <div class="table-title">${L?'Todos os Marcos':'All Milestones'}</div>
@@ -5726,6 +5928,7 @@ async function runGerarRelatorio(){
   const checks = [...document.querySelectorAll('#rpt-project-checks input[type=checkbox]')];
   const projetosIncluidos = checks.filter(cb=>cb.checked).map(cb=>cb.value);
   if(projetosIncluidos.length===0){ alert('Please select at least one project.'); return; }
+  if(window.EXCEL_LOAD_REPORT?.TRL?.status==='ERROR'){ alert('TRL data could not be loaded. Refresh the page before generating the report.'); return; }
 
   const btn = document.getElementById('btn-rpt-generate');
   const lbl = document.getElementById('btn-rpt-label');
@@ -6192,6 +6395,20 @@ function _rptProjectSection(d, proj, tableCounter, mesAno){
       ]
     }));
   }
+
+  // ── H3: Key activities this period ───────────────
+  children.push(..._rptSubheading(d,'Technology Readiness Level (TRL)'));
+  const trl=trlSnapshot(pid,trlReportCutoff(mesAno));
+  const trlOverall=trl?.overall||{};
+  const trlValue=v=>v===''||v===undefined?'Not assessed':String(v);
+  [
+    ['Initial TRL',trlValue(trlOverall.TRL_Inicial)],
+    ['Current TRL',trlValue(trlOverall.TRL_Atual)+(trl?' (monthly meeting '+trlDateLabel(trlOverall.Data_Reuniao)+')':'')],
+    ['Target TRL',trlValue(trlOverall.TRL_Meta)],
+  ].forEach(([label,value])=>children.push(new d.Paragraph({
+    children:[new d.TextRun({text:label+': ',bold:true,size:22,font:'Calibri'}),new d.TextRun({text:value,size:22,font:'Calibri'})],
+    spacing:{before:40,after:40,line:360},
+  })));
 
   // ── H3: Key activities this period ───────────────
   children.push(..._rptSubheading(d,'Key activities this period'));
