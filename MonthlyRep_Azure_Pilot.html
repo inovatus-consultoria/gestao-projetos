@@ -6723,7 +6723,8 @@ async function pollReportAgentReview(requestId){
     if(area){
       let heading=area.querySelector('strong');
       if(!heading){heading=document.createElement('strong');area.prepend(heading);}
-      heading.textContent=`Request ${requestId} · evidence review ${label}...`;
+      const progress=job.portfolioProgress;
+      heading.textContent=`Request ${requestId} · evidence review ${label}${progress?` · ${progress.completed}/${progress.total} projects reviewed`:''}...`;
     }
     setTimeout(()=>pollReportAgentReview(requestId).catch(error=>{
       if(area) area.querySelector('strong').textContent=`Review status error: ${error.message}`;
@@ -6735,7 +6736,7 @@ async function pollReportAgentReview(requestId){
   if(button){
     const canRunHosted=job.status==='not started'||
       (job.status==='completed'&&job.reviewDecision==='request_changes')||
-      (job.status==='failed'&&job.packetSaved);
+      (job.status==='failed'&&(job.packetSaved||job.retryable));
     button.disabled=SERVICE_API_PILOT && !canRunHosted;
     if(SERVICE_API_PILOT){
       button.style.display=canRunHosted?'inline-block':'none';
@@ -6776,7 +6777,7 @@ async function pollReportAgentReview(requestId){
   if(job.error||job.errorCode){const p=document.createElement('p');p.textContent=job.error||`Review failed: ${job.errorCode}`;area.append(p);}
   if(SERVICE_API_PILOT&&job.status==='failed'){
     const p=document.createElement('p');
-    p.textContent=job.packetSaved?
+    p.textContent=job.packetSaved||job.retryable?
       'The model review stopped. Select “Retry saved evidence review” to use the packet already extracted.':
       'The source extraction stopped before a packet was saved; please contact Inovatus.';
     area.append(p);
@@ -6867,7 +6868,7 @@ async function pollReportDraft(requestId){
   };
   if(job.draftStatus==='running'||job.draftStatus==='queued'){
     reportFlowStatus('Report draft',job.draftStatus);
-    line('strong','Report narrative is being drafted...');
+    line('strong',`Report narrative is being drafted${job.portfolioProgress?` · ${job.portfolioProgress.completed}/${job.portfolioProgress.total} projects`:''}...`);
     button.disabled=true;
     setTimeout(()=>pollReportDraft(requestId).catch(error=>{
       area.textContent=`Draft status error: ${error.message}`;
