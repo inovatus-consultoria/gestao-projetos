@@ -6385,7 +6385,7 @@ async function loadRecentReportRequests(){
     if(!requests.length){box.style.display='none';return;}
     select.replaceChildren(new Option('Select a previous request',''));
     for(const item of requests){
-      const option=new Option(`${item.period} · ${item.projects} · ${item.reviewStatus}`,item.requestId);
+      const option=new Option(`${item.period} · ${item.projects} · ${SERVICE_API_PILOT?'open request':item.reviewStatus}`,item.requestId);
       option.dataset.projects=item.projects||'';
       select.add(option);
     }
