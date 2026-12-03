@@ -6277,8 +6277,9 @@ function openReportModal(){
   document.getElementById('rpt-draft-status').replaceChildren();
   document.getElementById('rpt-draft-decision').style.display='none';
   document.getElementById('rpt-model-options').style.display='none';
-  const showReference=activeClient==='CNP' && (!SERVICE_API_PILOT||serviceConfig?.hostedDocxEnabled);
+  const showReference=activeClient==='CNP' && (!SERVICE_API_PILOT||serviceConfig?.reportNumberingEnabled);
   document.getElementById('rpt-reference-group').style.display=showReference?'':'none';
+  document.getElementById('rpt-reference').readOnly=SERVICE_API_PILOT && showReference;
   if(showReference && SERVICE_TEST_MODE) loadNextReportReference();
 
   // Populate month select
@@ -6348,13 +6349,14 @@ async function loadRecentReportRequests(){
 async function loadNextReportReference(){
   const field=document.getElementById('rpt-reference');
   field.value='';
+  field.placeholder='Checking reports folder...';
   try{
     const response=await serviceFetch('/api/next-report-reference?client=CNP');
     const result=await response.json();
     if(!response.ok) throw new Error(result.error||`Reference HTTP ${response.status}`);
     if(activeClient==='CNP') field.value=result.reference;
   }catch(error){
-    field.placeholder='Enter GEN-RT number';
+    field.placeholder=SERVICE_API_PILOT?'Number unavailable; try again later':'Enter GEN-RT number';
     console.warn('Could not suggest next CNPC report number',error);
   }
 }
