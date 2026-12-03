@@ -6277,8 +6277,9 @@ function openReportModal(){
   document.getElementById('rpt-draft-status').replaceChildren();
   document.getElementById('rpt-draft-decision').style.display='none';
   document.getElementById('rpt-model-options').style.display='none';
-  document.getElementById('rpt-reference-group').style.display=activeClient==='CNP'?'':'none';
-  if(activeClient==='CNP' && SERVICE_TEST_MODE && (!SERVICE_API_PILOT||serviceConfig?.hostedDocxEnabled)) loadNextReportReference();
+  const showReference=activeClient==='CNP' && (!SERVICE_API_PILOT||serviceConfig?.hostedDocxEnabled);
+  document.getElementById('rpt-reference-group').style.display=showReference?'':'none';
+  if(showReference && SERVICE_TEST_MODE) loadNextReportReference();
 
   // Populate month select
   const mEl = document.getElementById('rpt-month-sel');
