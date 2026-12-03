@@ -6277,8 +6277,8 @@ function openReportModal(){
   document.getElementById('rpt-draft-status').replaceChildren();
   document.getElementById('rpt-draft-decision').style.display='none';
   document.getElementById('rpt-model-options').style.display='none';
-  document.getElementById('rpt-reference-group').style.display=activeClient==='CNP'&&!SERVICE_API_PILOT?'':'none';
-  if(activeClient==='CNP' && SERVICE_TEST_MODE && !SERVICE_API_PILOT) loadNextReportReference();
+  document.getElementById('rpt-reference-group').style.display=activeClient==='CNP'?'':'none';
+  if(activeClient==='CNP' && SERVICE_TEST_MODE && (!SERVICE_API_PILOT||serviceConfig?.hostedDocxEnabled)) loadNextReportReference();
 
   // Populate month select
   const mEl = document.getElementById('rpt-month-sel');
@@ -6323,8 +6323,7 @@ function openReportModal(){
     generate.title=generate.disabled?'Client report model and approved narrative are not yet connected':'Disposable CNPC model comparison only';
     generate.style.opacity=generate.disabled?'0.48':'';
     generate.style.cursor=generate.disabled?'not-allowed':'';
-    if(SERVICE_API_PILOT) document.getElementById('rpt-recent').style.display='none';
-    else loadRecentReportRequests();
+    loadRecentReportRequests();
   }
 }
 
@@ -6339,7 +6338,7 @@ async function loadRecentReportRequests(){
     if(!requests.length){box.style.display='none';return;}
     select.replaceChildren(new Option('Select a previous request',''));
     for(const item of requests){
-      select.add(new Option(`${item.period} · ${item.projects} · ${item.reviewStatus}`,item.requestId));
+      select.add(new Option(`${item.period} · ${item.projects} · ${SERVICE_API_PILOT?'open review':item.reviewStatus}`,item.requestId));
     }
     box.style.display='block';
   }catch(error){console.warn('Could not list report requests',error);}
@@ -6362,6 +6361,7 @@ async function loadNextReportReference(){
 async function openPreviousReportReview(requestId){
   if(!requestId) return;
   await showReportReview(requestId);
+  if(SERVICE_API_PILOT && !serviceConfig?.hostedReviewEnabled) return;
   const response=await serviceFetch(`/api/report-agent-review?requestId=${encodeURIComponent(requestId)}`);
   if(response.ok){const job=await response.json();if(job.status!=='not started')await pollReportAgentReview(requestId);}
 }
@@ -6406,7 +6406,8 @@ async function runGerarRelatorio(){
     console.error(e);
   }finally{
     if(btn) btn.disabled=SERVICE_TEST_MODE&&!REPORT_MODEL_TEST_MODE
-      ?document.getElementById('rpt-draft-panel').dataset.draftApproved!=='true':false;
+      ?document.getElementById('rpt-draft-panel').dataset.draftApproved!=='true'||
+        (SERVICE_API_PILOT&&!serviceConfig?.hostedDocxEnabled):false;
     if(lbl) lbl.textContent='Generate .docx';
   }
 }
@@ -6535,8 +6536,11 @@ async function prepareReportRequest(){
       const result=await response.json().catch(()=>({}));
       if(!response.ok) throw new Error(result.error||`Request HTTP ${response.status}`);
       if(SERVICE_API_PILOT){
-        alert(`Report request ${result.requestId} saved in the pilot workbook.`);
-        closeModal('report-modal');
+        if(serviceConfig?.hostedReviewEnabled) await showReportReview(result.requestId);
+        else {
+          alert(`Report request ${result.requestId} saved in the pilot workbook. Hosted evidence review is not enabled yet.`);
+          closeModal('report-modal');
+        }
         return;
       }
       if(!window.serviceReportFlowReady){
@@ -6570,6 +6574,19 @@ async function showReportReview(requestId){
   const heading=document.createElement('strong');
   heading.textContent=`Request ${requestId}: checking sources...`;
   area.append(heading);
+  if(SERVICE_API_PILOT){
+    heading.textContent=`Request ${requestId} saved in the pilot workbook.`;
+    const note=document.createElement('p');
+    note.textContent='Run evidence review to read the project sources and prepare a cited assessment.';
+    area.append(note);
+    if(serviceConfig?.hostedReviewEnabled){
+      const button=document.getElementById('btn-rpt-agent-review');
+      button.dataset.requestId=requestId;
+      button.style.display='inline-block';
+      await pollReportAgentReview(requestId);
+    }
+    return;
+  }
   try{
     const response=await serviceFetch(`/api/report-review?requestId=${encodeURIComponent(requestId)}`);
     const result=await response.json().catch(()=>({}));
@@ -6621,27 +6638,67 @@ async function pollReportAgentReview(requestId){
     document.getElementById('rpt-year-sel').value=job.period.slice(0,4);
     document.getElementById('rpt-month-sel').value=job.period.slice(5,7);
   }
-  if(job.status==='running'){
-    if(area) area.querySelector('strong').textContent=`Request ${requestId} · evidence review running...`;
+  if(['queued','running','packet-ready','review-running'].includes(job.status)){
+    const label=job.status==='queued'?'queued':job.status==='packet-ready'?'preparing review':'running';
+    if(area){
+      let heading=area.querySelector('strong');
+      if(!heading){heading=document.createElement('strong');area.prepend(heading);}
+      heading.textContent=`Request ${requestId} · evidence review ${label}...`;
+    }
     setTimeout(()=>pollReportAgentReview(requestId).catch(error=>{
       if(area) area.querySelector('strong').textContent=`Review status error: ${error.message}`;
       if(button) button.disabled=false;
     }),5000);
     return;
   }
-  if(button) button.disabled=false;
+  if(button){
+    const canRunHosted=job.status==='not started'||
+      (job.status==='completed'&&job.reviewDecision==='request_changes')||
+      (job.status==='failed'&&job.packetSaved);
+    button.disabled=SERVICE_API_PILOT && !canRunHosted;
+    if(SERVICE_API_PILOT){
+      button.style.display=canRunHosted?'inline-block':'none';
+      button.textContent=job.status==='failed'?'Retry saved evidence review':
+        job.reviewDecision==='request_changes'?
+        'Run revised evidence review':'Run evidence review';
+    }
+  }
   if(!area) return;
   const decision=document.getElementById('rpt-decision');
-  decision.style.display=job.status==='completed'?'block':'none';
+  decision.style.display=job.status==='completed'&&!job.reviewDecision&&!job.decision?'block':'none';
   decision.dataset.requestId=requestId;
-  if(job.decision){document.getElementById('rpt-decision-notes').value=job.decisionNotes||'';}
+  if(job.decision||job.reviewDecision){document.getElementById('rpt-decision-notes').value=job.decisionNotes||job.reviewDecisionNotes||'';}
   area.replaceChildren();
   const heading=document.createElement('strong');
-  heading.textContent=job.status==='completed'?'Evidence review completed':`Evidence review ${job.status}`;
+  heading.textContent=job.status==='completed'?`Evidence review ${job.reviewRevision||1} completed`:`Evidence review ${job.status}`;
   area.append(heading);
-  if(job.decision){const p=document.createElement('p');p.textContent=`Decision: ${job.decision} by ${job.decidedBy}`;area.append(p);}
+  if(job.decision||job.reviewDecision){const p=document.createElement('p');p.textContent=`Decision: ${job.decision||job.reviewDecision} by ${job.decidedBy||job.reviewDecidedBy}`;area.append(p);}
+  if(job.reviewDecision==='request_changes'){
+    const p=document.createElement('p');
+    p.textContent='Your change request is saved. Select “Run revised evidence review” to reassess the saved sources.';
+    area.append(p);
+  }
+  if(job.reviewHistory?.length){
+    const history=document.createElement('details');
+    const title=document.createElement('summary');
+    title.textContent=`Previous reviews (${job.reviewHistory.length})`;
+    history.append(title);
+    for(const prior of job.reviewHistory){
+      const p=document.createElement('p');
+      p.textContent=`Review ${prior.reviewRevision||1}: ${prior.reviewDecision||'undecided'} · ${prior.reviewDecisionNotes||''}`;
+      history.append(p);
+    }
+    area.append(history);
+  }
   if(job.feedback){const p=document.createElement('p');p.textContent=`Review notes included in this run: ${job.feedback}`;area.append(p);}
-  if(job.error){const p=document.createElement('p');p.textContent=job.error;area.append(p);}
+  if(job.error||job.errorCode){const p=document.createElement('p');p.textContent=job.error||`Review failed: ${job.errorCode}`;area.append(p);}
+  if(SERVICE_API_PILOT&&job.status==='failed'){
+    const p=document.createElement('p');
+    p.textContent=job.packetSaved?
+      'The model review stopped. Select “Retry saved evidence review” to use the packet already extracted.':
+      'The source extraction stopped before a packet was saved; please contact Inovatus.';
+    area.append(p);
+  }
   for(const project of job.review?.projects||[]){
     const section=document.createElement('section');
     const title=document.createElement('h4');title.textContent=`${project.projectId} · ${project.readyToDraft?'Ready to draft':'Review needed'}`;
@@ -6656,7 +6713,9 @@ async function pollReportAgentReview(requestId){
     area.append(section);
   }
   const draftPanel=document.getElementById('rpt-draft-panel');
-  draftPanel.style.display=job.status==='completed'&&job.decision==='approved'?'block':'none';
+  const reviewApproved=SERVICE_API_PILOT?job.reviewDecision==='approve':job.decision==='approved';
+  draftPanel.style.display=job.status==='completed'&&reviewApproved&&
+    (!SERVICE_API_PILOT||serviceConfig?.hostedDraftEnabled)?'block':'none';
   draftPanel.dataset.requestId=requestId;
   if(draftPanel.style.display==='block') await pollReportDraft(requestId);
 }
@@ -6669,7 +6728,9 @@ async function decideReportReview(decision){
   try{
     const response=await serviceFetch('/api/report-review-decision',{
       method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({requestId,decision,notes})
+      body:JSON.stringify({requestId,
+        decision:SERVICE_API_PILOT?(decision==='approved'?'approve':'request_changes'):decision,
+        notes})
     });
     const result=await response.json();
     if(!response.ok) throw new Error(result.error||`Decision HTTP ${response.status}`);
@@ -6715,7 +6776,7 @@ async function pollReportDraft(requestId){
     element.textContent=value;
     area.append(element);
   };
-  if(job.draftStatus==='running'){
+  if(job.draftStatus==='running'||job.draftStatus==='queued'){
     line('strong','Report narrative is being drafted...');
     button.disabled=true;
     setTimeout(()=>pollReportDraft(requestId).catch(error=>{
@@ -6728,14 +6789,15 @@ async function pollReportDraft(requestId){
   button.textContent=job.draftDecision==='changes requested'?'Run revised report draft':'Draft report narrative';
   panel.dataset.draftApproved=job.draftStatus==='completed'&&job.draftDecision==='approved'?'true':'false';
   if(SERVICE_TEST_MODE&&!REPORT_MODEL_TEST_MODE){
-    generate.disabled=panel.dataset.draftApproved!=='true';
+    generate.disabled=panel.dataset.draftApproved!=='true'||
+      (SERVICE_API_PILOT&&!serviceConfig?.hostedDocxEnabled);
     generate.style.opacity=generate.disabled?'0.48':'';
     generate.style.cursor=generate.disabled?'not-allowed':'';
     document.getElementById('rpt-model-options').style.display=
       panel.dataset.draftApproved==='true'&&activeClient==='CNP'?'block':'none';
   }
-  decision.style.display=job.draftStatus==='completed'?'block':'none';
-  if(job.draftStatus==='failed'){line('strong',`Draft failed: ${job.draftError||'Unknown error'}`);return;}
+  decision.style.display=job.draftStatus==='completed'&&!job.draftDecision?'block':'none';
+  if(job.draftStatus==='failed'){line('strong',`Draft failed: ${job.draftError||job.draftErrorCode||'Unknown error'}`);return;}
   if(job.draftStatus!=='completed'){line('small','An approved evidence review is ready for drafting.');return;}
   line('strong',job.draftDecision==='approved'?'Report narrative approved':'Report narrative ready for review');
   if(job.draftFeedback) line('p',`Draft corrections included in this run: ${job.draftFeedback}`);
