@@ -6638,8 +6638,8 @@ async function pollReportAgentReview(requestId){
     document.getElementById('rpt-year-sel').value=job.period.slice(0,4);
     document.getElementById('rpt-month-sel').value=job.period.slice(5,7);
   }
-  if(['queued','running','packet-ready','review-running'].includes(job.status)){
-    const label=job.status==='queued'?'queued':job.status==='packet-ready'?'preparing review':'running';
+  if(['queued','queued-review','running','packet-ready','review-running'].includes(job.status)){
+    const label=['queued','queued-review'].includes(job.status)?'queued':job.status==='packet-ready'?'preparing review':'running';
     if(area){
       let heading=area.querySelector('strong');
       if(!heading){heading=document.createElement('strong');area.prepend(heading);}
