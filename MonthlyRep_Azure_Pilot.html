@@ -6322,7 +6322,9 @@ function openReportModal(){
     document.querySelector('#report-modal .modal-title').textContent=canCompareModel?'CNPC Report Model Comparison':'Prepare Monthly Report Request';
     const generate=document.getElementById('btn-rpt-generate');
     generate.disabled=!canCompareModel;
-    generate.title=generate.disabled?'Client report model and approved narrative are not yet connected':'Disposable CNPC model comparison only';
+    generate.title=SERVICE_API_PILOT
+      ?(serviceConfig?.hostedDocxEnabled?'Approve a report draft to enable DOCX generation':'Hosted DOCX generation is not enabled')
+      :(generate.disabled?'Approve a report draft to enable DOCX generation':'Disposable CNPC model comparison only');
     generate.style.opacity=generate.disabled?'0.48':'';
     generate.style.cursor=generate.disabled?'not-allowed':'';
     loadRecentReportRequests();
@@ -6794,6 +6796,10 @@ async function pollReportDraft(requestId){
   if(SERVICE_TEST_MODE&&!REPORT_MODEL_TEST_MODE){
     generate.disabled=panel.dataset.draftApproved!=='true'||
       (SERVICE_API_PILOT&&!serviceConfig?.hostedDocxEnabled);
+    generate.title=generate.disabled
+      ?(SERVICE_API_PILOT&&!serviceConfig?.hostedDocxEnabled
+        ?'Hosted DOCX generation is not enabled':'Approve a report draft to enable DOCX generation')
+      :'Generate the approved report DOCX';
     generate.style.opacity=generate.disabled?'0.48':'';
     generate.style.cursor=generate.disabled?'not-allowed':'';
     document.getElementById('rpt-model-options').style.display=
