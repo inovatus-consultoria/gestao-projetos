@@ -6348,12 +6348,13 @@ async function loadRecentReportRequests(){
   }catch(error){console.warn('Could not list report requests',error);}
 }
 
-async function loadNextReportReference(){
+async function loadNextReportReference(requestId=''){
   const field=document.getElementById('rpt-reference');
   field.value='';
   field.placeholder='Checking reports folder...';
   try{
-    const response=await serviceFetch('/api/next-report-reference?client=CNP');
+    const query=requestId?`&requestId=${encodeURIComponent(requestId)}`:'';
+    const response=await serviceFetch(`/api/next-report-reference?client=CNP${query}`);
     const result=await response.json();
     if(!response.ok) throw new Error(result.error||`Reference HTTP ${response.status}`);
     if(activeClient==='CNP') field.value=result.reference;
@@ -6580,6 +6581,8 @@ async function showReportReview(requestId){
   heading.textContent=`Request ${requestId}: checking sources...`;
   area.append(heading);
   if(SERVICE_API_PILOT){
+    if(activeClient==='CNP'&&serviceConfig?.reportNumberingEnabled)
+      await loadNextReportReference(requestId);
     heading.textContent=`Request ${requestId} saved in the pilot workbook.`;
     const note=document.createElement('p');
     note.textContent='Run evidence review to read the project sources and prepare a cited assessment.';
