@@ -437,7 +437,7 @@ input,select,textarea{font-family:'DM Sans',sans-serif;}
   max-width:420px;width:90%;text-align:center;
   box-shadow:0 32px 80px rgba(0,0,0,0.25);
 }
-.login-logo{width:140px;margin-bottom:24px;}
+.login-logo{display:block;width:190px;max-width:100%;height:auto;margin:0 auto 24px;}
 .login-title{font-size:26px;color:var(--ink);margin-bottom:8px;}
 .login-sub{font-size:14px;color:var(--ink3);margin-bottom:32px;}
 .btn-login{
@@ -907,7 +907,7 @@ tr:hover td{background:var(--surface3);}
 <!-- ===================== LOGIN SCREEN ===================== -->
 <div id="login-screen">
   <div class="login-box">
-    <div class="login-title" style="font-family:'DM Serif Display',serif;">Inovatus</div>
+    <img class="login-logo" alt="Inovatus Consultoria">
     <div class="login-sub">RD&amp;I Project Management - Karoon Energy</div>
     <button class="btn-login" onclick="SERVICE_TEST_MODE?serviceLogin():fazerLogin()">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -8914,6 +8914,7 @@ async function saveSM(){
 
 // ===================== INIT =====================
 (async () => {
+  document.querySelector('.login-logo').src=document.querySelector('.sidebar-logo img').src;
   if(SERVICE_TEST_MODE){
     await serviceBoot();
     return;
