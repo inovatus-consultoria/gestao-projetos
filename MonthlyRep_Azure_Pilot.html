@@ -1869,7 +1869,11 @@ async function serviceFetch(path,options={}){
 }
 
 async function serviceLogin(){
-  if(!serviceConfig?.authRequired) return loadLocalPreview();
+  if(!serviceConfig){
+    await serviceBoot();
+    if(!serviceConfig) return;
+  }
+  if(!serviceConfig.authRequired) throw new Error('Microsoft sign-in is not enabled for this service.');
   const {verifier,challenge}=await generatePKCE();
   const state=generateRandom(24);
   sessionStorage.setItem('service_pkce_verifier',verifier);
@@ -3802,7 +3806,7 @@ function enforceLocalPreviewReadOnly(){
 }
 
 async function loadLocalPreview(){
-  if(SERVICE_TEST_MODE && serviceConfig?.authRequired && !serviceAccessToken){
+  if(SERVICE_TEST_MODE && (!serviceConfig || (serviceConfig.authRequired && !serviceAccessToken))){
     document.getElementById('app').classList.remove('show');
     document.getElementById('login-screen').classList.remove('hidden');
     hideLoading();
