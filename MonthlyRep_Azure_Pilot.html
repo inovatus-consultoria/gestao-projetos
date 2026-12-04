@@ -1921,7 +1921,7 @@ async function serviceBoot(){
     serviceConfig=await configResponse.json();
     if(serviceConfig.authRequired){
       document.getElementById('local-preview-button').style.display='none';
-      document.querySelector('.login-sub').textContent='Unified project dashboard — internal access test';
+      document.querySelector('.login-sub').textContent='Unified project dashboard';
       if(await serviceHandleCallback()) await loadLocalPreview();
       else hideLoading();
     }else await loadLocalPreview();
@@ -3869,10 +3869,10 @@ async function loadLocalPreview(){
       const reportButton=document.getElementById('btn-open-report');
       reportButton.disabled=false;
       reportButton.style.opacity='1';
-      reportButton.title='Prepare a report request in the disposable workbook';
+      reportButton.title='Prepare a report request in the live master workbook';
       document.getElementById('btn-generate-report').textContent='Report Request';
       const banner=document.querySelector('#main-content > div');
-      if(banner) banner.textContent='Internal prototype: project data is read only. Report requests are saved only to the disposable workbook; final reports remain in the existing client dashboards.';
+      if(banner) banner.textContent='Unified reporting preview: project data is read only here. Report requests are saved to the live master workbook; review, drafting and DOCX generation run through this page.';
     }
     if(WRITE_TEST_MODE){
       _excelDriveId='local';_excelItemId='write-test';
