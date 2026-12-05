@@ -1025,7 +1025,7 @@ tr:hover td{background:var(--surface3);}
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
             <span id="btn-sync">Sync</span>
           </button>
-          <button class="btn btn-primary btn-sm" disabled title="Read-only prototype" id="btn-new-project">
+          <button class="btn btn-primary btn-sm" type="button" onclick="openProjectModal()" id="btn-new-project">
             <span id="lbl-new-project">+ New Project</span>
           </button>
         </div>
@@ -3412,9 +3412,16 @@ function openTrlModal(){
   document.getElementById('trl-modal').classList.add('show');
 }
 async function readTrlSheet(){
-  const response=await graphFetch(`${excelApiBase()}/worksheets/${encodeURIComponent('TRL')}/usedRange(valuesOnly=true)`);
-  if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error?.message||`TRL sheet: HTTP ${response.status}`);}
-  const values=(await response.json()).values||[];
+  let values;
+  if(SERVICE_TEST_MODE){
+    const state=MASTER_RAW.TRL;
+    if(!state?.headers) throw new Error('TRL sheet is unavailable in the workbook snapshot.');
+    values=[state.headers,...(state.rows||[]).filter(row=>row[0]===activeClient)];
+  }else{
+    const response=await graphFetch(`${excelApiBase()}/worksheets/${encodeURIComponent('TRL')}/usedRange(valuesOnly=true)`);
+    if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error?.message||`TRL sheet: HTTP ${response.status}`);}
+    values=(await response.json()).values||[];
+  }
   const headers=values[0]||[];
   if(TRL_HEADERS.some(h=>!headers.includes(h))) throw new Error('TRL sheet headers are missing or changed.');
   const rows=values.slice(1).filter(r=>r.some(v=>v!==null&&v!=='')).map(r=>{
@@ -8420,6 +8427,7 @@ function updateProjectDuration(){
   if(input){ input.readOnly=true; input.value=duration===''?'':String(duration); }
 }
 function openProjectModal(){
+  document.getElementById('pm-delete-confirm')?.remove();
   editingProjectId=null;
   ['pm-codigo','pm-anp','pm-titulo','pm-executor','pm-executor2','pm-pmanager','pm-inicio','pm-fim','pm-fimplan','pm-fimreal','pm-duracao','pm-valor']
     .forEach(id=>{const el=document.getElementById(id); if(el) el.value='';});
@@ -8439,6 +8447,7 @@ function openProjectModal(){
 
 // D2: abrir modal preenchido para editar um projeto existente
 function openProjectEditModal(pid){
+  document.getElementById('pm-delete-confirm')?.remove();
   const p=DATA.projetos.find(x=>x.Projeto===pid);
   if(!p) return;
   editingProjectId=pid;
@@ -8544,7 +8553,7 @@ async function saveProjectEdits(){
 }
 
 function projectDeleteSnapshot(){
-  const keys=['projetos','plano','gastos','marcos','solicitacoes','sms','rendimento','uso_rendimento','atividades'];
+  const keys=['projetos','plano','gastos','marcos','solicitacoes','sms','rendimento','uso_rendimento','atividades','trl'];
   return Object.fromEntries(keys.map(k=>[k,JSON.parse(JSON.stringify(DATA[k]||[]))]));
 }
 function restoreProjectDeleteSnapshot(snapshot){
@@ -8559,15 +8568,29 @@ async function deleteCurrentProject(){
     alert(L?'Salve ou cancele as alteracoes pendentes em Rubricas antes de excluir projeto.':'Save or cancel pending Budget Line changes before deleting a project.');
     return;
   }
-  const required=['Projetos','Plano_Orcamentario','Gastos','Marcos','Solicitacoes','SM_Itens','Rendimento','Uso_Rendimento','Atividades'];
+  const required=['Projetos','Plano_Orcamentario','Gastos','Marcos','Solicitacoes','SM_Itens','Rendimento','Uso_Rendimento','Atividades','TRL'];
   const loadErrors=required.filter(s=>window.EXCEL_LOAD_REPORT?.[s]?.status==='ERROR');
   if(loadErrors.length){
     alert((L?'Nao e seguro excluir porque estas sheets tiveram erro de carga: ':'Deletion is blocked because these sheets failed to load: ')+loadErrors.join(', '));
     return;
   }
-  const label=projectOptionLabel(p);
-  const typed=prompt((L?'Para confirmar a exclusao definitiva de ':'To permanently delete ')+label+(L?', digite o codigo do projeto:':', type the project code:'), '');
-  if(String(typed||'').trim()!==pid) return;
+  let confirmation=document.getElementById('pm-delete-confirm');
+  if(!confirmation){
+    confirmation=document.createElement('div');
+    confirmation.id='pm-delete-confirm';
+    confirmation.style.cssText='width:100%;margin:12px 0;color:var(--red)';
+    const label=document.createElement('label');
+    label.textContent=(L?'Para excluir o projeto, digite ':'To delete the project, type ')+pid+': ';
+    const input=document.createElement('input');
+    input.id='pm-delete-code';
+    input.autocomplete='off';
+    label.appendChild(input);
+    confirmation.appendChild(label);
+    document.getElementById('btn-pm-delete').before(confirmation);
+    input.focus();
+    return;
+  }
+  if(document.getElementById('pm-delete-code').value.trim()!==pid) return;
 
   const snapshot=projectDeleteSnapshot();
   const written=[];
@@ -8581,6 +8604,7 @@ async function deleteCurrentProject(){
     ['Rendimento', rewriteRendimentoSheetFromMemory],
     ['Uso_Rendimento', rewriteUsoRendimentoSheet],
     ['Atividades', rewriteAtividadesSheetFromMemory],
+    ['TRL', async()=>{const latest=await readTrlSheet();await rewriteExcelSheet('TRL',latest.headers,latest.rows.filter(r=>r.Projeto!==pid).map(r=>latest.headers.map(h=>trlCellFor(h,r))));}],
   ];
 
   DATA.projetos=(DATA.projetos||[]).filter(r=>r.Projeto!==pid);
@@ -8592,6 +8616,7 @@ async function deleteCurrentProject(){
   DATA.rendimento=(DATA.rendimento||[]).filter(r=>r.Projeto!==pid);
   DATA.uso_rendimento=(DATA.uso_rendimento||[]).filter(r=>r.Projeto!==pid);
   DATA.atividades=(DATA.atividades||[]).filter(r=>r.Projeto!==pid);
+  DATA.trl=(DATA.trl||[]).filter(r=>r.Projeto!==pid);
 
   showLoading(L?'Excluindo projeto no Excel...':'Deleting project in Excel...');
   try{
