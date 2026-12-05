@@ -8427,6 +8427,7 @@ function updateProjectDuration(){
   if(input){ input.readOnly=true; input.value=duration===''?'':String(duration); }
 }
 function openProjectModal(){
+  document.getElementById('pm-delete-confirm')?.remove();
   editingProjectId=null;
   ['pm-codigo','pm-anp','pm-titulo','pm-executor','pm-executor2','pm-pmanager','pm-inicio','pm-fim','pm-fimplan','pm-fimreal','pm-duracao','pm-valor']
     .forEach(id=>{const el=document.getElementById(id); if(el) el.value='';});
@@ -8446,6 +8447,7 @@ function openProjectModal(){
 
 // D2: abrir modal preenchido para editar um projeto existente
 function openProjectEditModal(pid){
+  document.getElementById('pm-delete-confirm')?.remove();
   const p=DATA.projetos.find(x=>x.Projeto===pid);
   if(!p) return;
   editingProjectId=pid;
@@ -8572,9 +8574,23 @@ async function deleteCurrentProject(){
     alert((L?'Nao e seguro excluir porque estas sheets tiveram erro de carga: ':'Deletion is blocked because these sheets failed to load: ')+loadErrors.join(', '));
     return;
   }
-  const label=projectOptionLabel(p);
-  const typed=prompt((L?'Para confirmar a exclusao definitiva de ':'To permanently delete ')+label+(L?', digite o codigo do projeto:':', type the project code:'), '');
-  if(String(typed||'').trim()!==pid) return;
+  let confirmation=document.getElementById('pm-delete-confirm');
+  if(!confirmation){
+    confirmation=document.createElement('div');
+    confirmation.id='pm-delete-confirm';
+    confirmation.style.cssText='width:100%;margin:12px 0;color:var(--red)';
+    const label=document.createElement('label');
+    label.textContent=(L?'Para excluir o projeto, digite ':'To delete the project, type ')+pid+': ';
+    const input=document.createElement('input');
+    input.id='pm-delete-code';
+    input.autocomplete='off';
+    label.appendChild(input);
+    confirmation.appendChild(label);
+    document.getElementById('btn-pm-delete').before(confirmation);
+    input.focus();
+    return;
+  }
+  if(document.getElementById('pm-delete-code').value.trim()!==pid) return;
 
   const snapshot=projectDeleteSnapshot();
   const written=[];
