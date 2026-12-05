@@ -1853,8 +1853,7 @@ const WRITE_TEST_MODE=new URLSearchParams(window.location.search).has('writeTest
 const SERVICE_API_BASE="https://ca-monthlyrep-api-staging.redstone-59298900.brazilsouth.azurecontainerapps.io";
 const SERVICE_API_PILOT=Boolean(SERVICE_API_BASE);
 const SERVICE_TEST_MODE=window.location.pathname==='/dashboard'||SERVICE_API_PILOT;
-const SERVICE_EDIT_TEST_MODE=SERVICE_API_PILOT && window.location.pathname.endsWith('/MonthlyRep_Staging.html') &&
-  new URLSearchParams(window.location.search).has('enableProjectEdits');
+const SERVICE_EDIT_TEST_MODE=SERVICE_API_PILOT && window.location.pathname.endsWith('/MonthlyRep_Staging.html');
 const REPORT_MODEL_TEST_MODE=SERVICE_TEST_MODE && new URLSearchParams(window.location.search).has('reportModelTest');
 let serviceAllowedClients=['KRN','CNP'];
 let serviceConfig=null;
