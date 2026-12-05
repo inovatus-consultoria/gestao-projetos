@@ -3412,9 +3412,16 @@ function openTrlModal(){
   document.getElementById('trl-modal').classList.add('show');
 }
 async function readTrlSheet(){
-  const response=await graphFetch(`${excelApiBase()}/worksheets/${encodeURIComponent('TRL')}/usedRange(valuesOnly=true)`);
-  if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error?.message||`TRL sheet: HTTP ${response.status}`);}
-  const values=(await response.json()).values||[];
+  let values;
+  if(SERVICE_TEST_MODE){
+    const state=MASTER_RAW.TRL;
+    if(!state?.headers) throw new Error('TRL sheet is unavailable in the workbook snapshot.');
+    values=[state.headers,...(state.rows||[]).filter(row=>row[0]===activeClient)];
+  }else{
+    const response=await graphFetch(`${excelApiBase()}/worksheets/${encodeURIComponent('TRL')}/usedRange(valuesOnly=true)`);
+    if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error?.message||`TRL sheet: HTTP ${response.status}`);}
+    values=(await response.json()).values||[];
+  }
   const headers=values[0]||[];
   if(TRL_HEADERS.some(h=>!headers.includes(h))) throw new Error('TRL sheet headers are missing or changed.');
   const rows=values.slice(1).filter(r=>r.some(v=>v!==null&&v!=='')).map(r=>{
@@ -8544,7 +8551,7 @@ async function saveProjectEdits(){
 }
 
 function projectDeleteSnapshot(){
-  const keys=['projetos','plano','gastos','marcos','solicitacoes','sms','rendimento','uso_rendimento','atividades'];
+  const keys=['projetos','plano','gastos','marcos','solicitacoes','sms','rendimento','uso_rendimento','atividades','trl'];
   return Object.fromEntries(keys.map(k=>[k,JSON.parse(JSON.stringify(DATA[k]||[]))]));
 }
 function restoreProjectDeleteSnapshot(snapshot){
@@ -8559,7 +8566,7 @@ async function deleteCurrentProject(){
     alert(L?'Salve ou cancele as alteracoes pendentes em Rubricas antes de excluir projeto.':'Save or cancel pending Budget Line changes before deleting a project.');
     return;
   }
-  const required=['Projetos','Plano_Orcamentario','Gastos','Marcos','Solicitacoes','SM_Itens','Rendimento','Uso_Rendimento','Atividades'];
+  const required=['Projetos','Plano_Orcamentario','Gastos','Marcos','Solicitacoes','SM_Itens','Rendimento','Uso_Rendimento','Atividades','TRL'];
   const loadErrors=required.filter(s=>window.EXCEL_LOAD_REPORT?.[s]?.status==='ERROR');
   if(loadErrors.length){
     alert((L?'Nao e seguro excluir porque estas sheets tiveram erro de carga: ':'Deletion is blocked because these sheets failed to load: ')+loadErrors.join(', '));
@@ -8581,6 +8588,7 @@ async function deleteCurrentProject(){
     ['Rendimento', rewriteRendimentoSheetFromMemory],
     ['Uso_Rendimento', rewriteUsoRendimentoSheet],
     ['Atividades', rewriteAtividadesSheetFromMemory],
+    ['TRL', async()=>{const latest=await readTrlSheet();await rewriteExcelSheet('TRL',latest.headers,latest.rows.filter(r=>r.Projeto!==pid).map(r=>latest.headers.map(h=>trlCellFor(h,r))));}],
   ];
 
   DATA.projetos=(DATA.projetos||[]).filter(r=>r.Projeto!==pid);
@@ -8592,6 +8600,7 @@ async function deleteCurrentProject(){
   DATA.rendimento=(DATA.rendimento||[]).filter(r=>r.Projeto!==pid);
   DATA.uso_rendimento=(DATA.uso_rendimento||[]).filter(r=>r.Projeto!==pid);
   DATA.atividades=(DATA.atividades||[]).filter(r=>r.Projeto!==pid);
+  DATA.trl=(DATA.trl||[]).filter(r=>r.Projeto!==pid);
 
   showLoading(L?'Excluindo projeto no Excel...':'Deleting project in Excel...');
   try{
