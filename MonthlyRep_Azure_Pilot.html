@@ -1853,11 +1853,15 @@ const WRITE_TEST_MODE=new URLSearchParams(window.location.search).has('writeTest
 const SERVICE_API_BASE="https://ca-monthlyrep-api-pilot.redstone-59298900.brazilsouth.azurecontainerapps.io";
 const SERVICE_API_PILOT=Boolean(SERVICE_API_BASE);
 const SERVICE_TEST_MODE=window.location.pathname==='/dashboard'||SERVICE_API_PILOT;
+const SERVICE_EDIT_TEST_MODE=SERVICE_API_PILOT && window.location.pathname.endsWith('/MonthlyRep_Azure_Pilot.html');
 const REPORT_MODEL_TEST_MODE=SERVICE_TEST_MODE && new URLSearchParams(window.location.search).has('reportModelTest');
 let serviceAllowedClients=['KRN','CNP'];
 let serviceConfig=null;
 let serviceAccessToken=null;
 let serviceTokenExpires=0;
+let serviceWorkbookRevision=null;
+let servicePendingOperations=null;
+let servicePendingRaw=null;
 
 async function serviceFetch(path,options={}){
   const headers={...(options.headers||{})};
@@ -1866,6 +1870,45 @@ async function serviceFetch(path,options={}){
     headers.Authorization=`Bearer ${serviceAccessToken}`;
   }
   return fetch(`${SERVICE_API_BASE}${path}`,{...options,headers,cache:'no-store'});
+}
+
+async function serviceCommit(operations){
+  if(!serviceWorkbookRevision) throw new Error('Workbook revision unavailable. Reload the dashboard.');
+  const response=await serviceFetch('/api/transactions',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({client:activeClient,revision:serviceWorkbookRevision,operations})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(result.error||`Workbook save failed: HTTP ${response.status}`);
+  serviceWorkbookRevision=result.revision;
+  return result;
+}
+
+function serviceBeginBatch(){
+  if(!SERVICE_TEST_MODE) return;
+  if(servicePendingOperations) throw new Error('A workbook save is already in progress.');
+  servicePendingOperations=[];
+  servicePendingRaw=structuredClone(MASTER_RAW);
+}
+
+async function serviceWrite(operations){
+  if(servicePendingOperations){servicePendingOperations.push(...operations);return;}
+  return serviceCommit(operations);
+}
+
+async function serviceFlushBatch(){
+  if(!servicePendingOperations) return;
+  const operations=servicePendingOperations;
+  if(operations.length) await serviceCommit(operations);
+  servicePendingOperations=null;
+  servicePendingRaw=null;
+}
+
+function serviceAbortBatch(){
+  if(!servicePendingOperations) return;
+  MASTER_RAW=servicePendingRaw;
+  servicePendingOperations=null;
+  servicePendingRaw=null;
 }
 
 async function serviceLogin(){
@@ -1911,6 +1954,8 @@ async function serviceHandleCallback(){
 function serviceLogout(){
   serviceAccessToken=null;
   serviceTokenExpires=0;
+  serviceWorkbookRevision=null;
+  serviceAbortBatch();
   MASTER_DATA=null;
   MASTER_RAW=Object.create(null);
   for(const {key} of Object.values(EXCEL_SHEETS)) DATA[key]=[];
@@ -3450,6 +3495,25 @@ function colLetter(n){
 }
 
 async function excelPatchRange(sheet, address, values){
+  if(SERVICE_TEST_MODE){
+    const match=/^([A-Z]+)([2-9][0-9]*)$/.exec(address);
+    if(!match || values.length!==1 || values[0].length!==1)
+      throw new Error('This service write requires a single existing data cell.');
+    const state=MASTER_RAW[sheet];
+    const rowIndex=Number(match[2])-2;
+    let colIndex=0;
+    for(const char of match[1]) colIndex=colIndex*26+char.charCodeAt(0)-64;
+    colIndex--;
+    if(!state || rowIndex<0 || rowIndex>=state.rows.length || colIndex<0 || colIndex>=state.headers.length)
+      throw new Error('The selected workbook cell is unavailable.');
+    if(state.rows[rowIndex][0]!==activeClient) throw new Error('Client access denied.');
+    const ownRows=state.rows.filter(row=>row[0]===activeClient).map(row=>row.slice());
+    const ownIndex=state.rows.slice(0,rowIndex+1).filter(row=>row[0]===activeClient).length-1;
+    ownRows[ownIndex][colIndex]=values[0][0];
+    await serviceWrite([{sheet,mode:'replace_client_rows',rows:ownRows}]);
+    state.rows[rowIndex][colIndex]=values[0][0];
+    return {};
+  }
   const resp = await graphFetch(
     `${excelApiBase()}/worksheets/${encodeURIComponent(sheet)}/range(address='${address}')`,
     'PATCH', {values}
@@ -3459,6 +3523,10 @@ async function excelPatchRange(sheet, address, values){
 }
 
 async function excelGetUsedRowCount(sheet){
+  if(SERVICE_TEST_MODE){
+    if(!MASTER_RAW[sheet]) throw new Error(`Cannot read ${sheet}: workbook data is unavailable`);
+    return MASTER_RAW[sheet].rows.length+1;
+  }
   const resp = await graphFetch(
     `${excelApiBase()}/worksheets/${encodeURIComponent(sheet)}/usedRange(valuesOnly=true)`
   );
@@ -3562,6 +3630,12 @@ async function appendExcelRow(sheet, values){
 // categorias novas).
 async function appendExcelRows(sheet, rowsValues){
   if(!rowsValues || !rowsValues.length) return;
+  if(SERVICE_TEST_MODE){
+    const alignedRows=masterAppendRows(sheet,rowsValues);
+    await serviceWrite([{sheet,mode:'append',rows:alignedRows}]);
+    MASTER_RAW[sheet].rows.push(...alignedRows.map(row=>row.slice()));
+    return;
+  }
   const rowCount = await excelGetUsedRowCount(sheet);
   const currentHeaders=masterWriteHeaders(sheet);
   const loadedHeaders=DATA._headers?.[sheet];
@@ -3577,6 +3651,16 @@ async function appendExcelRows(sheet, rowsValues){
 }
 
 async function rewriteExcelSheet(sheet, headers, dataRows){
+  if(SERVICE_TEST_MODE){
+    const existing=masterWriteHeaders(sheet);
+    if(headers.join('\u0000')!==existing.join('\u0000'))
+      throw new Error(`Cannot rewrite ${sheet}: workbook columns changed`);
+    const mergedRows=masterRewriteRows(sheet,headers,dataRows);
+    const ownRows=mergedRows.filter(row=>row[0]===activeClient);
+    await serviceWrite([{sheet,mode:'replace_client_rows',rows:ownRows}]);
+    MASTER_RAW[sheet]={headers:headers.slice(),rows:mergedRows.map(row=>row.slice())};
+    return;
+  }
   // Reescreve toda a sheet: header na linha 1, dados a partir da linha 2.
   // Se a nova versao tiver menos linhas, limpa a cauda antiga para nao deixar registros orfaos.
   const previousRows = await excelGetUsedRowCount(sheet);
@@ -3822,6 +3906,7 @@ async function loadLocalPreview(){
         throw new Error(`Session HTTP ${sessionResponse.status}: ${detail.error||'API token was not accepted'}`);
       }
       const session=await sessionResponse.json();
+      serviceWorkbookRevision=session.revision;
       serviceAllowedClients=session.clients;
       activeClient=serviceAllowedClients[0];
       const selector=document.getElementById('client-selector');
@@ -3876,13 +3961,13 @@ async function loadLocalPreview(){
       reportButton.title='Prepare a report request in the live master workbook';
       document.getElementById('btn-generate-report').textContent='Report Request';
       const banner=document.querySelector('#main-content > div');
-      if(banner) banner.textContent='Unified reporting preview: project data is read only here. Report requests are saved to the live master workbook; review, drafting and DOCX generation run through this page.';
+      if(banner) banner.textContent='Unified project dashboard: project edits and report requests are saved to the live master workbook. Evidence review, drafting and DOCX generation run through this page.';
     }
     if(WRITE_TEST_MODE){
       _excelDriveId='local';_excelItemId='write-test';
       const banner=document.querySelector('#main-content > div');
       if(banner) banner.textContent='Disposable workbook test: edits are saved only to the local test copy.';
-    }else{
+    }else if(!SERVICE_EDIT_TEST_MODE){
       enforceLocalPreviewReadOnly();
       new MutationObserver(enforceLocalPreviewReadOnly).observe(document.getElementById('app'),{childList:true,subtree:true});
     }
@@ -5861,16 +5946,21 @@ async function saveRubEdits(){
   const gastosSnapshot=JSON.parse(JSON.stringify(DATA.gastos||[])),incomeSnapshot=JSON.parse(JSON.stringify(DATA.rendimento||[]));
   let gastosWritten=false,incomeWritten=false;
   try{
+    serviceBeginBatch();
     if(hasExpenses)rubPending.forEach(x=>rubApplyChange(x.proj,x.cat,x.month,x.exec,x.newVal));
     if(hasIncome)rubIncomePending.forEach(x=>rubApplyRendimentoChange(x.proj,x.month,x.exec,x.newVal));
     if(hasExpenses){await rewriteGastosSheetFromMemory();gastosWritten=true;}
     if(hasIncome){await rewriteRendimentoSheetFromMemory();incomeWritten=true;}
+    await serviceFlushBatch();
     rubPending.clear();rubIncomePending.clear();rubPendingChanges=0;hideLoading();renderRubricas();
     alert(lang==='pt'?'Alteracoes salvas com sucesso!':'Changes saved successfully!');
   }catch(e){
+    serviceAbortBatch();
     const compensation=[];
-    if(gastosWritten){DATA.gastos=JSON.parse(JSON.stringify(gastosSnapshot));try{await rewriteGastosSheetFromMemory();}catch(ce){compensation.push('Gastos');console.error('Expense compensation failed:',ce);}}
-    if(incomeWritten){DATA.rendimento=JSON.parse(JSON.stringify(incomeSnapshot));try{await rewriteRendimentoSheetFromMemory();}catch(ce){compensation.push('Rendimento');console.error('Income compensation failed:',ce);}}
+    if(!SERVICE_TEST_MODE){
+      if(gastosWritten){DATA.gastos=JSON.parse(JSON.stringify(gastosSnapshot));try{await rewriteGastosSheetFromMemory();}catch(ce){compensation.push('Gastos');console.error('Expense compensation failed:',ce);}}
+      if(incomeWritten){DATA.rendimento=JSON.parse(JSON.stringify(incomeSnapshot));try{await rewriteRendimentoSheetFromMemory();}catch(ce){compensation.push('Rendimento');console.error('Income compensation failed:',ce);}}
+    }
     DATA.gastos=gastosSnapshot;DATA.rendimento=incomeSnapshot;hideLoading();console.error('saveRubEdits error:',e);
     const suffix=compensation.length?(lang==='pt'?` Compensacao falhou em: ${compensation.join(', ')}.`:` Compensation failed for: ${compensation.join(', ')}.`):'';
     alert((lang==='pt'?'Erro ao salvar alteracoes: ':'Error saving changes: ')+e.message+suffix);
@@ -6612,7 +6702,7 @@ async function prepareReportRequest(){
       if(SERVICE_API_PILOT){
         if(serviceConfig?.hostedReviewEnabled) await showReportReview(result.requestId);
         else {
-          alert(`Report request ${result.requestId} saved in the pilot workbook. Hosted evidence review is not enabled yet.`);
+          alert(`Report request ${result.requestId} saved in the live master workbook. Hosted evidence review is not enabled yet.`);
           closeModal('report-modal');
         }
         return;
@@ -6654,7 +6744,7 @@ async function showReportReview(requestId){
   if(SERVICE_API_PILOT){
     if(activeClient==='CNP'&&serviceConfig?.reportNumberingEnabled)
       await loadNextReportReference(requestId);
-    heading.textContent=`Request ${requestId} saved in the pilot workbook.`;
+    heading.textContent=`Request ${requestId} saved in the live master workbook.`;
     const note=document.createElement('p');
     note.textContent='Run evidence review to read the project sources and prepare a cited assessment.';
     area.append(note);
@@ -8214,10 +8304,13 @@ async function saveSolModal(){
   }
   showLoading(L?'Salvando registro no Excel...':'Saving record to Excel...');
   try{
+    serviceBeginBatch();
     await rewriteSolicitacoesSheet();
     if(isSM){await rewriteSMItensSheetFromMemory();await rewriteUsoRendimentoSheet();applySMOverrides();}
+    await serviceFlushBatch();
     hideLoading();closeModal('sol-modal');editingSolIdx=null;renderCurrentPage();alert(L?'Registro salvo com sucesso!':'Record saved successfully!');
   }catch(error){
+    serviceAbortBatch();
     DATA.solicitacoes=snapshotSolic;DATA.uso_rendimento=snapshotUso;DATA.sms=snapshotSms;hideLoading();console.error('saveSolModal error:',error);alert((L?'Erro ao salvar registro: ':'Error saving record: ')+(error?.message||error));
   }
 }
@@ -8502,7 +8595,9 @@ async function deleteCurrentProject(){
 
   showLoading(L?'Excluindo projeto no Excel...':'Deleting project in Excel...');
   try{
+    serviceBeginBatch();
     for(const [sheet,fn] of tasks){ await fn(); written.push([sheet,fn]); }
+    await serviceFlushBatch();
     hideLoading();
     closeModal('project-modal');
     editingProjectId=null;
@@ -8511,10 +8606,13 @@ async function deleteCurrentProject(){
     navigate('portfolio');
     alert(L?'Projeto excluido com sucesso.':'Project deleted successfully.');
   }catch(e){
+    serviceAbortBatch();
     restoreProjectDeleteSnapshot(snapshot);
     const compensation=[];
-    for(const [sheet,fn] of written){
-      try{ await fn(); }catch(ce){ compensation.push(sheet); console.error('Delete compensation failed:',sheet,ce); }
+    if(!SERVICE_TEST_MODE){
+      for(const [sheet,fn] of written){
+        try{ await fn(); }catch(ce){ compensation.push(sheet); console.error('Delete compensation failed:',sheet,ce); }
+      }
     }
     hideLoading();
     renderCurrentPage();
@@ -8600,8 +8698,10 @@ async function saveNewProject(){
   }));
 
   const snapshotProjetos=JSON.parse(JSON.stringify(DATA.projetos||[]));
+  const snapshotPlano=JSON.parse(JSON.stringify(DATA.plano||[]));
   showLoading(L?'Salvando projeto no Excel...':'Saving project to Excel...');
   try{
+    serviceBeginBatch();
     DATA.projetos.push(novo);
     await rewriteProjetosSheet();
     const planoHeaders=(DATA._headers&&DATA._headers.Plano_Orcamentario&&DATA._headers.Plano_Orcamentario.length)
@@ -8613,6 +8713,7 @@ async function saveNewProject(){
       await appendExcelRows('Plano_Orcamentario', novoPlano.map(linha=>planoHeaders.map(h=>planoCellFor(h,linha))));
     }
     DATA.plano.push(...novoPlano);
+    await serviceFlushBatch();
     hideLoading();
     closeModal('project-modal');
     populateDropdowns();
@@ -8620,7 +8721,9 @@ async function saveNewProject(){
     renderPortfolio();
     alert(L?'Projeto criado com sucesso!':'Project created successfully!');
   }catch(e){
+    serviceAbortBatch();
     DATA.projetos=snapshotProjetos;
+    DATA.plano=snapshotPlano;
     hideLoading();
     console.error('saveNewProject error:',e);
     alert((L?'Erro ao salvar projeto: ':'Error saving project: ')+e.message);
@@ -8656,16 +8759,16 @@ async function saveGasto(){
     alert(lang==='pt'?'Preencha todos os campos.':'Fill in all fields.');return;
   }
 
-  // Primeiro atualiza DATA em memÃ³ria
-  DATA.gastos.push({Cliente:activeClient,Projeto_ID:`${activeClient}-${pid}`,Projetos:pid,Projeto:pid,Executor:proj?proj.Executor:'',Ano:ano,MÃªs:mes,Data:date,Categoria_despesa:cat,Valor:valor});
-  // Persiste no Excel via Graph API (append na sheet Gastos)
+  const newExpense={Cliente:activeClient,Projeto_ID:`${activeClient}-${pid}`,Projetos:pid,Projeto:pid,Executor:proj?proj.Executor:'',Ano:ano,MÃªs:mes,Data:date,Categoria_despesa:cat,Valor:valor};
   try{
     await appendExcelRow('Gastos',[
       pid, proj?proj.Executor:'', isoToExcelSerial(date), cat, valor, ''
     ]);
+    DATA.gastos.push(newExpense);
   }catch(e){
     console.error('saveGasto Excel error:',e);
-    alert((lang==='pt'?'Aviso: gasto salvo em memÃ³ria mas erro ao gravar no Excel: ':'Warning: expense saved in memory but Excel write failed: ')+e.message);
+    alert((lang==='pt'?'Erro ao salvar gasto: ':'Error saving expense: ')+e.message);
+    return;
   }
 
   closeModal('gasto-modal');
@@ -8900,6 +9003,7 @@ async function saveSM(){
   const smRows=linhas.map(linha=>({Projeto:pid,'SM#':smNum,Executor:linha.executor,Categoria_despesa:linha.cat,Valor:linha.valor}));
   const snapshot={plano:JSON.parse(JSON.stringify(DATA.plano||[])),solicitacoes:JSON.parse(JSON.stringify(DATA.solicitacoes||[])),sms:JSON.parse(JSON.stringify(DATA.sms||[])),uso_rendimento:JSON.parse(JSON.stringify(DATA.uso_rendimento||[]))};showLoading('Saving SM...');
   try{
+    serviceBeginBatch();
     const planoHeaders=(DATA._headers&&DATA._headers.Plano_Orcamentario&&DATA._headers.Plano_Orcamentario.length)?DATA._headers.Plano_Orcamentario:['Projeto','Executor','Categoria','Codigo_ABA','Valor_PTRB'];
     if(newPlanoRows.length){await appendExcelRows('Plano_Orcamentario',newPlanoRows.map(row=>planoHeaders.map(header=>planoCellFor(header,row))));newPlanoRows.forEach(row=>DATA.plano.push(row));}
     if(oldSol){DATA.solicitacoes[editingSMIdx]=solicitation;await rewriteSolicitacoesSheet();}
@@ -8908,8 +9012,9 @@ async function saveSM(){
       if(oldSol){DATA.sms=DATA.sms.filter(row=>!(row.Projeto===oldPid&&sameSmNumber(row['SM#']||row.Numero_SM||row.Numero,oldNumber)));DATA.sms.push(...smRows);replaceUsoRendimentoForSM(oldPid,oldNumber,usoRec,incomeExecutor);await rewriteSMItensSheetFromMemory();await rewriteUsoRendimentoSheet();}
       else {await appendExcelRows('SM_Itens',smRows.map(row=>smItensHeaders.map(header=>smItemCellFor(header,row))));DATA.sms.push(...smRows);if(usoRec){const usoHeaders=(DATA._headers&&DATA._headers.Uso_Rendimento&&DATA._headers.Uso_Rendimento.length)?DATA._headers.Uso_Rendimento:['Projeto','Executor','Numero_SM','Valor_Utilizado','Descricao'];await appendExcelRow('Uso_Rendimento',usoHeaders.map(header=>usoRendimentoCellFor(header,usoRec)));DATA.uso_rendimento.push(usoRec);}}
     }
+    await serviceFlushBatch();
     applySMOverrides();smDraftItems.clear();editingSMIdx=null;resetSMModalIdentity();closeModal('sm-modal');hideLoading();renderCurrentPage();alert(lang==='pt'?'SM salva com sucesso!':'SM saved successfully!');
-  }catch(error){DATA.plano=snapshot.plano;DATA.solicitacoes=snapshot.solicitacoes;DATA.sms=snapshot.sms;DATA.uso_rendimento=snapshot.uso_rendimento;hideLoading();alert((lang==='pt'?'Erro ao salvar SM: ':'Error saving SM: ')+(error?.message||error));}
+  }catch(error){serviceAbortBatch();DATA.plano=snapshot.plano;DATA.solicitacoes=snapshot.solicitacoes;DATA.sms=snapshot.sms;DATA.uso_rendimento=snapshot.uso_rendimento;hideLoading();alert((lang==='pt'?'Erro ao salvar SM: ':'Error saving SM: ')+(error?.message||error));}
 }
 
 // ===================== INIT =====================
