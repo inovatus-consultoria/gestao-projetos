@@ -5796,7 +5796,7 @@ async function openFinancialReview(){
     const budgeted=categories.filter(x=>x.status==='budgeted');
     const notBudgeted=categories.filter(x=>x.status==='not_budgeted');
     const categoryRows=categories.map(x=>`<tr><td>${escapeHtml(x.code)}</td><td>${escapeHtml(x.category)}</td><td>${x.status==='budgeted'?'Budgeted':'Not budgeted'}</td><td>${x.hasSpend?'Yes':'No'}</td></tr>`).join('');
-    const changeRows=(result.changes||[]).map(x=>`<li><label><input type="checkbox" class="financial-change" value="${escapeAttr(x.id)}"> ${escapeHtml(x.sheet)} row ${x.sourceRow}: ${escapeHtml(x.proposed)}</label></li>`).join('');
+    const changeRows=(result.changes||[]).map(x=>`<li><label><input type="checkbox" class="financial-change" value="${escapeAttr(x.id)}"> ${escapeHtml(x.sheet)} row ${x.sourceRow} · ${escapeHtml(x.executor)} · ${escapeHtml(x.category)}${x.budgetCode?' ('+escapeHtml(x.budgetCode)+')':''}${x.date?' · '+escapeHtml(x.date):''} · R$ ${escapeHtml(x.proposed)}${x.description?' · '+escapeHtml(x.description):''}</label></li>`).join('');
     const issues=(result.unresolved||[]).map(x=>`<li>${escapeHtml(x.sheet)}: ${escapeHtml(x.reason)}</li>`).join('');
     panel.innerHTML=`<h3>Financial source review · ${escapeHtml(project)}</h3>
       <p>Controlled source: ${escapeHtml(result.sourcePath)}. ${result.matched} records match. ${result.changes.length} additions to review.</p>
