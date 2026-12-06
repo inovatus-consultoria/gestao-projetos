@@ -1159,6 +1159,7 @@ tr:hover td{background:var(--surface3);}
         <select class="form-select" id="rub-exec-filter" onchange="renderRubricas()" style="display:none;">
           <option value="ALL">All Executors</option>
         </select>
+        <button class="btn btn-secondary btn-sm" id="btn-financial-review" onclick="openFinancialReview()" style="display:none;">Review source finances</button>
         <button class="btn btn-primary btn-sm" onclick="openRubGastoModal()" id="btn-rub-add" style="display:none;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span id="lbl-rub-add">Add expenses</span>
@@ -1177,6 +1178,7 @@ tr:hover td{background:var(--surface3);}
         </button>
       </div>
 
+      <div id="financial-review-panel" class="card" style="display:none;padding:16px;margin:12px 0;"></div>
       <div id="rubricas-content"></div>
     </div>
 
@@ -1856,6 +1858,8 @@ const SERVICE_TEST_MODE=window.location.pathname==='/dashboard'||SERVICE_API_PIL
 const SERVICE_EDIT_TEST_MODE=SERVICE_API_PILOT && window.location.pathname.endsWith('/MonthlyRep_Staging.html');
 const REPORT_MODEL_TEST_MODE=SERVICE_TEST_MODE && new URLSearchParams(window.location.search).has('reportModelTest');
 let serviceAllowedClients=['KRN','CNP'];
+let serviceRole='viewer';
+let financialReviewProposal=null;
 let serviceConfig=null;
 let serviceAccessToken=null;
 let serviceTokenExpires=0;
@@ -3915,6 +3919,7 @@ async function loadLocalPreview(){
       const session=await sessionResponse.json();
       serviceWorkbookRevision=session.revision;
       serviceAllowedClients=session.clients;
+      serviceRole=session.role;
       activeClient=serviceAllowedClients[0];
       const selector=document.getElementById('client-selector');
       for(const option of selector.options) option.hidden=!serviceAllowedClients.includes(option.value);
@@ -5581,6 +5586,8 @@ function renderRubricas(){
   const expAll  = document.getElementById('btn-export-rub-all');
   const addBtn  = document.getElementById('btn-rub-add');
   const rendBtn = document.getElementById('btn-rub-rend');
+  const financeBtn = document.getElementById('btn-financial-review');
+  if(financeBtn) financeBtn.style.display = SERVICE_API_PILOT && serviceRole==='editor' && pFilter!=='ALL' && serviceConfig?.financialApprovalEnabled ? 'flex' : 'none';
   if(expProj) expProj.style.display = pFilter !== 'ALL' ? 'flex' : 'none';
   if(expAll)  expAll.style.display  = 'flex';
   if(addBtn) addBtn.style.display = pFilter !== 'ALL' ? 'flex' : 'none';
@@ -5772,6 +5779,56 @@ function renderRubricas(){
   rubPending.clear();
   rubIncomePending.clear();
   rubPendingChanges = 0;
+}
+
+async function openFinancialReview(){
+  const panel=document.getElementById('financial-review-panel');
+  const project=document.getElementById('rub-project-filter').value;
+  if(!panel || project==='ALL') return;
+  panel.style.display='block';
+  panel.textContent='Reading the controlled financial source...';
+  try{
+    const response=await serviceFetch(`/api/financial-preview?client=${encodeURIComponent(activeClient)}&project=${encodeURIComponent(project)}`);
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error||`HTTP ${response.status}`);
+    financialReviewProposal=result;
+    const categories=result.budgetCategories||[];
+    const budgeted=categories.filter(x=>x.status==='budgeted');
+    const notBudgeted=categories.filter(x=>x.status==='not_budgeted');
+    const categoryRows=categories.map(x=>`<tr><td>${escapeHtml(x.code)}</td><td>${escapeHtml(x.category)}</td><td>${x.status==='budgeted'?'Budgeted':'Not budgeted'}</td><td>${x.hasSpend?'Yes':'No'}</td></tr>`).join('');
+    const changeRows=(result.changes||[]).map(x=>`<li><label><input type="checkbox" class="financial-change" value="${escapeAttr(x.id)}"> ${escapeHtml(x.sheet)} row ${x.sourceRow}: ${escapeHtml(x.proposed)}</label></li>`).join('');
+    const issues=(result.unresolved||[]).map(x=>`<li>${escapeHtml(x.sheet)}: ${escapeHtml(x.reason)}</li>`).join('');
+    panel.innerHTML=`<h3>Financial source review · ${escapeHtml(project)}</h3>
+      <p>Controlled source: ${escapeHtml(result.sourcePath)}. ${result.matched} records match. ${result.changes.length} additions to review.</p>
+      <p>${budgeted.length} budgeted categories; ${notBudgeted.length} categories not budgeted for this project. No spend in a budgeted category does not mean data is missing.</p>
+      <div style="max-height:250px;overflow:auto"><table class="data-table"><thead><tr><th>Code</th><th>Category</th><th>Project budget</th><th>Recorded spend</th></tr></thead><tbody>${categoryRows}</tbody></table></div>
+      <h4>Source rows absent from master</h4><ul>${changeRows||'<li>None</li>'}</ul>
+      <h4>Needs review</h4><ul>${issues||'<li>None</li>'}</ul>
+      <p>Only selected source rows will be added. Existing amounts and unresolved items cannot be approved here.</p>
+      ${serviceConfig?.financialApprovalEnabled?'<button class="btn btn-primary btn-sm" onclick="approveFinancialChanges()">Approve selected rows</button>':'<p>Approval is disabled until the disposable trial is complete.</p>'}`;
+  }catch(error){panel.textContent=`Financial review unavailable: ${error.message}`;}
+}
+
+async function approveFinancialChanges(){
+  const panel=document.getElementById('financial-review-panel');
+  const proposal=financialReviewProposal;
+  if(!panel || !proposal || !serviceConfig?.financialApprovalEnabled) return;
+  const approvedIds=[...panel.querySelectorAll('.financial-change:checked')].map(x=>x.value);
+  if(!approvedIds.length){alert('Select at least one source row.');return;}
+  const button=panel.querySelector('button[onclick="approveFinancialChanges()"]');
+  if(button) button.disabled=true;
+  try{
+    const response=await serviceFetch('/api/financial-approval',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({client:proposal.client,project:proposal.project,
+        masterHash:proposal.masterHash,sourceHash:proposal.sourceHash,
+        sourceVersion:proposal.sourceVersion,approvedIds})
+    });
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error||`HTTP ${response.status}`);
+    panel.textContent=`${result.approvedChanges.length} financial source row(s) approved and recorded. Reload the dashboard to see the updated workbook.`;
+    financialReviewProposal=null;
+  }catch(error){alert(`Financial approval failed: ${error.message}`);if(button) button.disabled=false;}
 }
 
 function rubStartEdit(cell){
