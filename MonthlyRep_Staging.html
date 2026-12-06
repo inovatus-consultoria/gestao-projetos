@@ -639,6 +639,12 @@ tr:hover td{background:var(--surface3);}
 .card{background:var(--surface);border-radius:var(--radius);padding:20px;border:1px solid var(--border);box-shadow:var(--shadow);}
 .card-title{font-size:13px;font-weight:600;color:var(--ink2);margin-bottom:14px;display:flex;align-items:center;gap:8px;}
 .card-title svg{width:14px;height:14px;}
+#financial-review-panel h3{font-family:'DM Sans',sans-serif;font-size:16px;font-weight:600;color:var(--ink);margin:0 0 12px;}
+#financial-review-panel p{font-size:13px;line-height:1.5;margin:0 0 10px;color:var(--ink2);}
+#financial-review-panel .financial-category-table{max-height:250px;overflow:auto;margin:18px 0 20px;}
+#financial-review-panel h4{font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;color:var(--ink);margin:18px 0 9px;}
+#financial-review-panel ul{font-size:13px;line-height:1.5;margin:0 0 14px;padding-left:20px;}
+#financial-review-panel li{margin:4px 0;}
 
 /* ===================== CHART CONTAINERS ===================== */
 .chart-wrap{position:relative;height:240px;}
@@ -3901,6 +3907,40 @@ function enforceLocalPreviewReadOnly(){
   });
 }
 
+function ingestWorkbookSnapshot(workbook){
+  MASTER_RAW=Object.create(null);
+  DATA._headers={};
+  for(const [sheet,cfg] of Object.entries(EXCEL_SHEETS)){
+    const worksheet=workbook.Sheets[sheet];
+    if(!worksheet){DATA[cfg.key]=[];continue;}
+    const rows=XLSX.utils.sheet_to_json(worksheet,{header:1,defval:''});
+    const headers=rows[0]||[];
+    MASTER_RAW[sheet]={headers:headers.slice(),rows:rows.slice(1).map(row=>row.slice())};
+    DATA._headers[sheet]=headers.slice();
+    DATA[cfg.key]=rows.slice(1)
+      .map((row,index)=>({row,excelRow:index+2}))
+      .filter(item=>item.row.some(value=>value!==null&&value!==''))
+      .map(item=>{
+        const obj={};
+        headers.forEach((header,index)=>{obj[header]=item.row[index]??'';});
+        const normalized=cfg.norm(obj,item.excelRow);
+        if(obj.Cliente) normalized.Cliente=String(obj.Cliente).trim();
+        if(obj.Projeto_ID) normalized.Projeto_ID=String(obj.Projeto_ID).trim();
+        return normalized;
+      });
+  }
+  ['projetos','gastos','plano','marcos','sms','solicitacoes','rendimento','uso_rendimento','atividades'].forEach(key=>{
+    (DATA[key]||[]).forEach(row=>{
+      if(row.Projeto) row.Projeto=normalizeProjectId(row.Projeto);
+      if(row.Projetos) row.Projetos=normalizeProjectId(row.Projetos);
+    });
+  });
+  assertDistinctLegacyProjectCodes();
+  applySMOverrides();
+  MASTER_DATA=Object.fromEntries(Object.values(EXCEL_SHEETS).map(({key})=>[key,(DATA[key]||[]).slice()]));
+  applyClientFilter();
+}
+
 async function loadLocalPreview(){
   if(SERVICE_TEST_MODE && (!serviceConfig || (serviceConfig.authRequired && !serviceAccessToken))){
     document.getElementById('app').classList.remove('show');
@@ -3910,7 +3950,6 @@ async function loadLocalPreview(){
   }
   showLoading(WRITE_TEST_MODE?'Loading disposable workbook...':'Loading local master snapshot...');
   try{
-    MASTER_RAW=Object.create(null);
     if(SERVICE_TEST_MODE){
       const sessionResponse=await serviceFetch('/api/session');
       if(!sessionResponse.ok){
@@ -3928,37 +3967,7 @@ async function loadLocalPreview(){
     }
     const response=await (SERVICE_TEST_MODE?serviceFetch('/api/workbook'):fetch(WRITE_TEST_MODE?'Project_Master_write_test.xlsx':'Project_Master_preview.xlsx',{cache:'no-store'}));
     if(!response.ok) throw new Error(`Workbook HTTP ${response.status}`);
-    const workbook=XLSX.read(await response.arrayBuffer(),{type:'array'});
-    DATA._headers={};
-    for(const [sheet,cfg] of Object.entries(EXCEL_SHEETS)){
-      const worksheet=workbook.Sheets[sheet];
-      if(!worksheet){ DATA[cfg.key]=[]; continue; }
-      const rows=XLSX.utils.sheet_to_json(worksheet,{header:1,defval:''});
-      const headers=rows[0]||[];
-      MASTER_RAW[sheet]={headers:headers.slice(),rows:rows.slice(1).map(row=>row.slice())};
-      DATA._headers[sheet]=headers.slice();
-      DATA[cfg.key]=rows.slice(1)
-        .map((row,index)=>({row,excelRow:index+2}))
-        .filter(item=>item.row.some(value=>value!==null&&value!==''))
-        .map(item=>{
-          const obj={};
-          headers.forEach((header,index)=>{obj[header]=item.row[index]??'';});
-          const normalized=cfg.norm(obj,item.excelRow);
-          if(obj.Cliente) normalized.Cliente=String(obj.Cliente).trim();
-          if(obj.Projeto_ID) normalized.Projeto_ID=String(obj.Projeto_ID).trim();
-          return normalized;
-        });
-    }
-    ['projetos','gastos','plano','marcos','sms','solicitacoes','rendimento','uso_rendimento','atividades'].forEach(key=>{
-      (DATA[key]||[]).forEach(row=>{
-        if(row.Projeto) row.Projeto=normalizeProjectId(row.Projeto);
-        if(row.Projetos) row.Projetos=normalizeProjectId(row.Projetos);
-      });
-    });
-    assertDistinctLegacyProjectCodes();
-    applySMOverrides();
-    MASTER_DATA=Object.fromEntries(Object.values(EXCEL_SHEETS).map(({key})=>[key,(DATA[key]||[]).slice()]));
-    applyClientFilter();
+    ingestWorkbookSnapshot(XLSX.read(await response.arrayBuffer(),{type:'array'}));
     document.getElementById('login-screen').classList.add('hidden');
     document.getElementById('app').classList.add('show');
     const name=document.getElementById('user-name-display');
@@ -5814,7 +5823,7 @@ async function openFinancialReview(){
     panel.innerHTML=`<h3>Financial source review · ${escapeHtml(project)}</h3>
       <p>Controlled source: ${escapeHtml(result.sourcePath)}. ${result.matched} records match. ${result.changes.length} additions to review.</p>
       <p>${budgeted.length} budgeted categories; ${notBudgeted.length} categories not budgeted for this project. No spend in a budgeted category does not mean data is missing.</p>
-      <div style="max-height:250px;overflow:auto"><table class="data-table"><thead><tr><th>Code</th><th>Category</th><th>Project budget</th><th>Recorded spend</th></tr></thead><tbody>${categoryRows}</tbody></table></div>
+      <div class="financial-category-table"><table class="data-table"><thead><tr><th>Code</th><th>Category</th><th>Project budget</th><th>Recorded spend</th></tr></thead><tbody>${categoryRows}</tbody></table></div>
       <h4>Source rows absent from master</h4><ul>${changeRows||'<li>None</li>'}</ul>
       <h4>Needs review</h4><ul>${issues||'<li>None</li>'}</ul>
       <p>Only selected source rows will be added. Existing amounts and unresolved items cannot be approved here.</p>
@@ -5844,8 +5853,16 @@ async function approveFinancialChanges(){
     });
     const result=await response.json();
     if(!response.ok) throw new Error(result.error||`HTTP ${response.status}`);
-    panel.textContent=`${result.approvedChanges.length} financial source row(s) approved and recorded. Reload the dashboard to see the updated workbook.`;
     financialReviewProposal=null;
+    try{
+      const workbookResponse=await serviceFetch('/api/workbook');
+      if(!workbookResponse.ok) throw new Error(`Workbook HTTP ${workbookResponse.status}`);
+      ingestWorkbookSnapshot(XLSX.read(await workbookResponse.arrayBuffer(),{type:'array'}));
+      renderRubricas();
+      panel.textContent=`${result.approvedChanges.length} financial source row(s) approved and recorded. Budget Execution has been updated.`;
+    }catch(refreshError){
+      panel.textContent=`${result.approvedChanges.length} financial source row(s) approved and recorded. The table could not refresh: ${refreshError.message}. Reload the page to see the updated workbook.`;
+    }
   }catch(error){alert(`Financial approval failed: ${error.message}`);if(button) button.disabled=false;}
 }
 
