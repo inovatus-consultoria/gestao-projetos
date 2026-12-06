@@ -1153,7 +1153,7 @@ tr:hover td{background:var(--surface3);}
       </div>
 
       <div class="filter-bar">
-        <select class="form-select" id="rub-project-filter" onchange="renderRubricas()">
+        <select class="form-select" id="rub-project-filter" onchange="clearFinancialReview();renderRubricas()">
           <option value="ALL">All Projects</option>
         </select>
         <select class="form-select" id="rub-exec-filter" onchange="renderRubricas()" style="display:none;">
@@ -2008,6 +2008,7 @@ function applyClientFilter(){
 
 function setActiveClient(client){
   if(!serviceAllowedClients.includes(client)) return;
+  clearFinancialReview();
   activeClient=client;
   document.title=`Inovatus - RD&I Projects - ${client==='KRN'?'Karoon':'CNPC'}`;
   gestorFilter='ALL';
@@ -5579,6 +5580,9 @@ function rubDuplicateWarning(pid,execFilter){
 
 function renderRubricas(){
   const pFilter = document.getElementById('rub-project-filter').value;
+  if(financialReviewProposal &&
+      (financialReviewProposal.client!==activeClient || financialReviewProposal.project!==pFilter))
+    clearFinancialReview();
   const L = lang === 'pt';
 
   // Export buttons visibility
@@ -5781,16 +5785,25 @@ function renderRubricas(){
   rubPendingChanges = 0;
 }
 
+function clearFinancialReview(){
+  financialReviewProposal=null;
+  const panel=document.getElementById('financial-review-panel');
+  if(panel){panel.style.display='none';panel.textContent='';}
+}
+
 async function openFinancialReview(){
   const panel=document.getElementById('financial-review-panel');
   const project=document.getElementById('rub-project-filter').value;
   if(!panel || project==='ALL') return;
+  clearFinancialReview();
+  const client=activeClient;
   panel.style.display='block';
   panel.textContent='Reading the controlled financial source...';
   try{
-    const response=await serviceFetch(`/api/financial-preview?client=${encodeURIComponent(activeClient)}&project=${encodeURIComponent(project)}`);
+    const response=await serviceFetch(`/api/financial-preview?client=${encodeURIComponent(client)}&project=${encodeURIComponent(project)}`);
     const result=await response.json();
     if(!response.ok) throw new Error(result.error||`HTTP ${response.status}`);
+    if(activeClient!==client || document.getElementById('rub-project-filter').value!==project) return;
     financialReviewProposal=result;
     const categories=result.budgetCategories||[];
     const budgeted=categories.filter(x=>x.status==='budgeted');
@@ -5806,13 +5819,18 @@ async function openFinancialReview(){
       <h4>Needs review</h4><ul>${issues||'<li>None</li>'}</ul>
       <p>Only selected source rows will be added. Existing amounts and unresolved items cannot be approved here.</p>
       ${serviceConfig?.financialApprovalEnabled?'<button class="btn btn-primary btn-sm" onclick="approveFinancialChanges()">Approve selected rows</button>':'<p>Approval is disabled until the disposable trial is complete.</p>'}`;
-  }catch(error){panel.textContent=`Financial review unavailable: ${error.message}`;}
+  }catch(error){
+    if(activeClient===client && document.getElementById('rub-project-filter').value===project)
+      panel.textContent=`Financial review unavailable: ${error.message}`;
+  }
 }
 
 async function approveFinancialChanges(){
   const panel=document.getElementById('financial-review-panel');
   const proposal=financialReviewProposal;
-  if(!panel || !proposal || !serviceConfig?.financialApprovalEnabled) return;
+  if(!panel || !proposal || !serviceConfig?.financialApprovalEnabled ||
+      proposal.client!==activeClient ||
+      proposal.project!==document.getElementById('rub-project-filter').value) return;
   const approvedIds=[...panel.querySelectorAll('.financial-change:checked')].map(x=>x.value);
   if(!approvedIds.length){alert('Select at least one source row.');return;}
   const button=panel.querySelector('button[onclick="approveFinancialChanges()"]');
