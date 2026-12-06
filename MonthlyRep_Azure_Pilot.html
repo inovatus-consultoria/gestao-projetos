@@ -639,6 +639,12 @@ tr:hover td{background:var(--surface3);}
 .card{background:var(--surface);border-radius:var(--radius);padding:20px;border:1px solid var(--border);box-shadow:var(--shadow);}
 .card-title{font-size:13px;font-weight:600;color:var(--ink2);margin-bottom:14px;display:flex;align-items:center;gap:8px;}
 .card-title svg{width:14px;height:14px;}
+#financial-review-panel h3{font-family:'DM Sans',sans-serif;font-size:16px;font-weight:600;color:var(--ink);margin:0 0 12px;}
+#financial-review-panel p{font-size:13px;line-height:1.5;margin:0 0 10px;color:var(--ink2);}
+#financial-review-panel .financial-category-table{max-height:250px;overflow:auto;margin:18px 0 20px;}
+#financial-review-panel h4{font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;color:var(--ink);margin:18px 0 9px;}
+#financial-review-panel ul{font-size:13px;line-height:1.5;margin:0 0 14px;padding-left:20px;}
+#financial-review-panel li{margin:4px 0;}
 
 /* ===================== CHART CONTAINERS ===================== */
 .chart-wrap{position:relative;height:240px;}
@@ -1153,12 +1159,13 @@ tr:hover td{background:var(--surface3);}
       </div>
 
       <div class="filter-bar">
-        <select class="form-select" id="rub-project-filter" onchange="renderRubricas()">
+        <select class="form-select" id="rub-project-filter" onchange="clearFinancialReview();renderRubricas()">
           <option value="ALL">All Projects</option>
         </select>
         <select class="form-select" id="rub-exec-filter" onchange="renderRubricas()" style="display:none;">
           <option value="ALL">All Executors</option>
         </select>
+        <button class="btn btn-secondary btn-sm" id="btn-financial-review" onclick="openFinancialReview()" style="display:none;">Review source finances</button>
         <button class="btn btn-primary btn-sm" onclick="openRubGastoModal()" id="btn-rub-add" style="display:none;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span id="lbl-rub-add">Add expenses</span>
@@ -1177,6 +1184,7 @@ tr:hover td{background:var(--surface3);}
         </button>
       </div>
 
+      <div id="financial-review-panel" class="card" style="display:none;padding:16px;margin:12px 0;"></div>
       <div id="rubricas-content"></div>
     </div>
 
@@ -1858,6 +1866,7 @@ const REPORT_MODEL_TEST_MODE=SERVICE_TEST_MODE && new URLSearchParams(window.loc
 let serviceAllowedClients=['KRN','CNP'];
 let serviceRole='editor';
 let serviceIdentity='';
+let financialReviewProposal=null;
 let serviceConfig=null;
 let serviceAccessToken=null;
 let serviceTokenExpires=0;
@@ -2007,6 +2016,7 @@ function applyClientFilter(){
 
 function setActiveClient(client){
   if(!serviceAllowedClients.includes(client)) return;
+  clearFinancialReview();
   activeClient=client;
   document.title=`Inovatus - RD&I Projects - ${client==='KRN'?'Karoon':'CNPC'}`;
   gestorFilter='ALL';
@@ -3900,6 +3910,40 @@ function enforceLocalPreviewReadOnly(){
   });
 }
 
+function ingestWorkbookSnapshot(workbook){
+  MASTER_RAW=Object.create(null);
+  DATA._headers={};
+  for(const [sheet,cfg] of Object.entries(EXCEL_SHEETS)){
+    const worksheet=workbook.Sheets[sheet];
+    if(!worksheet){DATA[cfg.key]=[];continue;}
+    const rows=XLSX.utils.sheet_to_json(worksheet,{header:1,defval:''});
+    const headers=rows[0]||[];
+    MASTER_RAW[sheet]={headers:headers.slice(),rows:rows.slice(1).map(row=>row.slice())};
+    DATA._headers[sheet]=headers.slice();
+    DATA[cfg.key]=rows.slice(1)
+      .map((row,index)=>({row,excelRow:index+2}))
+      .filter(item=>item.row.some(value=>value!==null&&value!==''))
+      .map(item=>{
+        const obj={};
+        headers.forEach((header,index)=>{obj[header]=item.row[index]??'';});
+        const normalized=cfg.norm(obj,item.excelRow);
+        if(obj.Cliente) normalized.Cliente=String(obj.Cliente).trim();
+        if(obj.Projeto_ID) normalized.Projeto_ID=String(obj.Projeto_ID).trim();
+        return normalized;
+      });
+  }
+  ['projetos','gastos','plano','marcos','sms','solicitacoes','rendimento','uso_rendimento','atividades'].forEach(key=>{
+    (DATA[key]||[]).forEach(row=>{
+      if(row.Projeto) row.Projeto=normalizeProjectId(row.Projeto);
+      if(row.Projetos) row.Projetos=normalizeProjectId(row.Projetos);
+    });
+  });
+  assertDistinctLegacyProjectCodes();
+  applySMOverrides();
+  MASTER_DATA=Object.fromEntries(Object.values(EXCEL_SHEETS).map(({key})=>[key,(DATA[key]||[]).slice()]));
+  applyClientFilter();
+}
+
 async function loadLocalPreview(){
   if(SERVICE_TEST_MODE && (!serviceConfig || (serviceConfig.authRequired && !serviceAccessToken))){
     document.getElementById('app').classList.remove('show');
@@ -3928,37 +3972,7 @@ async function loadLocalPreview(){
     }
     const response=await (SERVICE_TEST_MODE?serviceFetch('/api/workbook'):fetch(WRITE_TEST_MODE?'Project_Master_write_test.xlsx':'Project_Master_preview.xlsx',{cache:'no-store'}));
     if(!response.ok) throw new Error(`Workbook HTTP ${response.status}`);
-    const workbook=XLSX.read(await response.arrayBuffer(),{type:'array'});
-    DATA._headers={};
-    for(const [sheet,cfg] of Object.entries(EXCEL_SHEETS)){
-      const worksheet=workbook.Sheets[sheet];
-      if(!worksheet){ DATA[cfg.key]=[]; continue; }
-      const rows=XLSX.utils.sheet_to_json(worksheet,{header:1,defval:''});
-      const headers=rows[0]||[];
-      MASTER_RAW[sheet]={headers:headers.slice(),rows:rows.slice(1).map(row=>row.slice())};
-      DATA._headers[sheet]=headers.slice();
-      DATA[cfg.key]=rows.slice(1)
-        .map((row,index)=>({row,excelRow:index+2}))
-        .filter(item=>item.row.some(value=>value!==null&&value!==''))
-        .map(item=>{
-          const obj={};
-          headers.forEach((header,index)=>{obj[header]=item.row[index]??'';});
-          const normalized=cfg.norm(obj,item.excelRow);
-          if(obj.Cliente) normalized.Cliente=String(obj.Cliente).trim();
-          if(obj.Projeto_ID) normalized.Projeto_ID=String(obj.Projeto_ID).trim();
-          return normalized;
-        });
-    }
-    ['projetos','gastos','plano','marcos','sms','solicitacoes','rendimento','uso_rendimento','atividades'].forEach(key=>{
-      (DATA[key]||[]).forEach(row=>{
-        if(row.Projeto) row.Projeto=normalizeProjectId(row.Projeto);
-        if(row.Projetos) row.Projetos=normalizeProjectId(row.Projetos);
-      });
-    });
-    assertDistinctLegacyProjectCodes();
-    applySMOverrides();
-    MASTER_DATA=Object.fromEntries(Object.values(EXCEL_SHEETS).map(({key})=>[key,(DATA[key]||[]).slice()]));
-    applyClientFilter();
+    ingestWorkbookSnapshot(XLSX.read(await response.arrayBuffer(),{type:'array'}));
     document.getElementById('login-screen').classList.add('hidden');
     document.getElementById('app').classList.add('show');
     const name=document.getElementById('user-name-display');
@@ -5588,6 +5602,9 @@ function rubDuplicateWarning(pid,execFilter){
 
 function renderRubricas(){
   const pFilter = document.getElementById('rub-project-filter').value;
+  if(financialReviewProposal &&
+      (financialReviewProposal.client!==activeClient || financialReviewProposal.project!==pFilter))
+    clearFinancialReview();
   const L = lang === 'pt';
 
   // Export buttons visibility
@@ -5595,6 +5612,8 @@ function renderRubricas(){
   const expAll  = document.getElementById('btn-export-rub-all');
   const addBtn  = document.getElementById('btn-rub-add');
   const rendBtn = document.getElementById('btn-rub-rend');
+  const financeBtn = document.getElementById('btn-financial-review');
+  if(financeBtn) financeBtn.style.display = SERVICE_API_PILOT && serviceRole==='editor' && pFilter!=='ALL' && serviceConfig?.financialApprovalEnabled ? 'flex' : 'none';
   if(expProj) expProj.style.display = pFilter !== 'ALL' ? 'flex' : 'none';
   if(expAll)  expAll.style.display  = 'flex';
   if(addBtn) addBtn.style.display = pFilter !== 'ALL' ? 'flex' : 'none';
@@ -5786,6 +5805,78 @@ function renderRubricas(){
   rubPending.clear();
   rubIncomePending.clear();
   rubPendingChanges = 0;
+}
+
+function clearFinancialReview(){
+  financialReviewProposal=null;
+  const panel=document.getElementById('financial-review-panel');
+  if(panel){panel.style.display='none';panel.textContent='';}
+}
+
+async function openFinancialReview(){
+  const panel=document.getElementById('financial-review-panel');
+  const project=document.getElementById('rub-project-filter').value;
+  if(!panel || project==='ALL') return;
+  clearFinancialReview();
+  const client=activeClient;
+  panel.style.display='block';
+  panel.textContent='Reading the controlled financial source...';
+  try{
+    const response=await serviceFetch(`/api/financial-preview?client=${encodeURIComponent(client)}&project=${encodeURIComponent(project)}`);
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error||`HTTP ${response.status}`);
+    if(activeClient!==client || document.getElementById('rub-project-filter').value!==project) return;
+    financialReviewProposal=result;
+    const categories=result.budgetCategories||[];
+    const budgeted=categories.filter(x=>x.status==='budgeted');
+    const notBudgeted=categories.filter(x=>x.status==='not_budgeted');
+    const categoryRows=categories.map(x=>`<tr><td>${escapeHtml(x.code)}</td><td>${escapeHtml(x.category)}</td><td>${x.status==='budgeted'?'Budgeted':'Not budgeted'}</td><td>${x.hasSpend?'Yes':'No'}</td></tr>`).join('');
+    const changeRows=(result.changes||[]).map(x=>`<li><label><input type="checkbox" class="financial-change" value="${escapeAttr(x.id)}"> ${escapeHtml(x.sheet)} row ${x.sourceRow} · ${escapeHtml(x.executor)} · ${escapeHtml(x.category)}${x.budgetCode?' ('+escapeHtml(x.budgetCode)+')':''}${x.date?' · '+escapeHtml(x.date):''} · R$ ${escapeHtml(x.proposed)}${x.description?' · '+escapeHtml(x.description):''}</label></li>`).join('');
+    const issues=(result.unresolved||[]).map(x=>`<li>${escapeHtml(x.sheet)}: ${escapeHtml(x.reason)}</li>`).join('');
+    panel.innerHTML=`<h3>Financial source review · ${escapeHtml(project)}</h3>
+      <p>Controlled source: ${escapeHtml(result.sourcePath)}. ${result.matched} records match. ${result.changes.length} additions to review.</p>
+      <p>${budgeted.length} budgeted categories; ${notBudgeted.length} categories not budgeted for this project. No spend in a budgeted category does not mean data is missing.</p>
+      <div class="financial-category-table"><table class="data-table"><thead><tr><th>Code</th><th>Category</th><th>Project budget</th><th>Recorded spend</th></tr></thead><tbody>${categoryRows}</tbody></table></div>
+      <h4>Source rows absent from master</h4><ul>${changeRows||'<li>None</li>'}</ul>
+      <h4>Needs review</h4><ul>${issues||'<li>None</li>'}</ul>
+      <p>Only selected source rows will be added. Existing amounts and unresolved items cannot be approved here.</p>
+      ${serviceConfig?.financialApprovalEnabled?'<button class="btn btn-primary btn-sm" onclick="approveFinancialChanges()">Approve selected rows</button>':'<p>Financial approval is not enabled.</p>'}`;
+  }catch(error){
+    if(activeClient===client && document.getElementById('rub-project-filter').value===project)
+      panel.textContent=`Financial review unavailable: ${error.message}`;
+  }
+}
+
+async function approveFinancialChanges(){
+  const panel=document.getElementById('financial-review-panel');
+  const proposal=financialReviewProposal;
+  if(!panel || !proposal || !serviceConfig?.financialApprovalEnabled ||
+      proposal.client!==activeClient ||
+      proposal.project!==document.getElementById('rub-project-filter').value) return;
+  const approvedIds=[...panel.querySelectorAll('.financial-change:checked')].map(x=>x.value);
+  if(!approvedIds.length){alert('Select at least one source row.');return;}
+  const button=panel.querySelector('button[onclick="approveFinancialChanges()"]');
+  if(button) button.disabled=true;
+  try{
+    const response=await serviceFetch('/api/financial-approval',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({client:proposal.client,project:proposal.project,
+        masterHash:proposal.masterHash,sourceHash:proposal.sourceHash,
+        sourceVersion:proposal.sourceVersion,approvedIds})
+    });
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error||`HTTP ${response.status}`);
+    financialReviewProposal=null;
+    try{
+      const workbookResponse=await serviceFetch('/api/workbook');
+      if(!workbookResponse.ok) throw new Error(`Workbook HTTP ${workbookResponse.status}`);
+      ingestWorkbookSnapshot(XLSX.read(await workbookResponse.arrayBuffer(),{type:'array'}));
+      renderRubricas();
+      panel.textContent=`${result.approvedChanges.length} financial source row(s) approved and recorded. Budget Execution has been updated.`;
+    }catch(refreshError){
+      panel.textContent=`${result.approvedChanges.length} financial source row(s) approved and recorded. The table could not refresh: ${refreshError.message}. Reload the page to see the updated workbook.`;
+    }
+  }catch(error){alert(`Financial approval failed: ${error.message}`);if(button) button.disabled=false;}
 }
 
 function rubStartEdit(cell){
