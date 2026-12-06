@@ -3395,6 +3395,7 @@ function onTrlDateChange(){
     : (lang==='pt'?'Informe a data da reunião mensal; os valores anteriores foram copiados para facilitar a atualização.':'Enter the monthly meeting date; previous values are copied to make updating easier.');
 }
 function openTrlModal(){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   trlModalPid=document.getElementById('project-selector').value;
   if(!trlModalPid) return;
   const L=lang==='pt';
@@ -5065,6 +5066,7 @@ function milestoneModalStatuses(current){
   return [...new Set(defaults.concat(DATA.marcos.map(m=>String(m.Status||'').trim()),current||'').filter(Boolean))];
 }
 function openMilestoneModal(mode,keyOrProject){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   const editing=mode==='edit';
   const idx=editing?milestoneIndexByKey(keyOrProject):-1;
   const record=idx>=0?DATA.marcos[idx]:null;
@@ -6061,6 +6063,7 @@ function rubApplyRendimentoChange(proj, month, exec, newVal){
 }
 
 function openRubRendimentoModal(){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   const state=window._rubState;
   const L=lang==='pt';
   if(!state || !state.pFilter || state.pFilter==='ALL') return;
@@ -6151,6 +6154,7 @@ async function saveRubRendimentoModal(){
 }
 
 function openRubGastoModal(){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   const state=window._rubState;
   const L=lang==='pt';
   if(!state || !state.pFilter || state.pFilter==='ALL') return;
@@ -8245,6 +8249,7 @@ function populateSolProjects(){
 
 // D3: criar DV/DE (ou SM via genÃ©rico, se chamado)
 function openSolModal(type){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   editingSolIdx=null;
   populateSolProjects();
   const L=lang==='pt';
@@ -8278,6 +8283,7 @@ function renderSolSMItemsEditor(s){
 }
 
 function openSolEditModal(idx){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   const s=DATA.solicitacoes[idx];
   if(!s) return;
   if(/^sm$/i.test(String(s.Tipo||'SM'))){ openSMEditModal(idx); return; }
@@ -8440,6 +8446,7 @@ function updateProjectDuration(){
   if(input){ input.readOnly=true; input.value=duration===''?'':String(duration); }
 }
 function openProjectModal(){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   document.getElementById('pm-delete-confirm')?.remove();
   editingProjectId=null;
   ['pm-codigo','pm-anp','pm-titulo','pm-executor','pm-executor2','pm-pmanager','pm-inicio','pm-fim','pm-fimplan','pm-fimreal','pm-duracao','pm-valor']
@@ -8460,6 +8467,7 @@ function openProjectModal(){
 
 // D2: abrir modal preenchido para editar um projeto existente
 function openProjectEditModal(pid){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   document.getElementById('pm-delete-confirm')?.remove();
   const p=DATA.projetos.find(x=>x.Projeto===pid);
   if(!p) return;
@@ -8770,6 +8778,7 @@ async function saveNewProject(){
 
 // ===================== MODAL: GASTO =====================
 function openGastoModal(pid){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   if(pid){
     const gp=document.getElementById('gasto-project');
     if(gp)gp.value=pid;
@@ -8898,6 +8907,7 @@ function resetSMModalIdentity(){
   if(deleteButton) deleteButton.style.display='none';
 }
 function openSMModal(pid){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   editingSMIdx=null; resetSMModalIdentity(); smDraftItems.clear(); clearSMImportPreview();
   ['sm-number','sm-date-submissao','sm-date-aprovacao','sm-income-value'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
    const status=document.getElementById('sm-status'); if(status)status.value='Under review';
@@ -8908,6 +8918,7 @@ function openSMModal(pid){
   toggleSMIncomeUsage(); toggleSMStatusFields(); onSMProjectChange(); updateSMTotal(); document.getElementById('sm-modal').classList.add('show'); sanitizeVisibleMojibake(document.getElementById('sm-modal'));
 }
 function openSMEditModal(idx){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   const s=DATA.solicitacoes[idx]; if(!s) return;
   editingSMIdx=idx; smDraftItems.clear(); clearSMImportPreview();
   const pid=s.Projeto||'', number=s.Numero||s['SM#']||'';
