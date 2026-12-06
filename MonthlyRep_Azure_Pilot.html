@@ -1856,6 +1856,8 @@ const SERVICE_TEST_MODE=window.location.pathname==='/dashboard'||SERVICE_API_PIL
 const SERVICE_EDIT_TEST_MODE=SERVICE_API_PILOT && window.location.pathname.endsWith('/MonthlyRep_Azure_Pilot.html');
 const REPORT_MODEL_TEST_MODE=SERVICE_TEST_MODE && new URLSearchParams(window.location.search).has('reportModelTest');
 let serviceAllowedClients=['KRN','CNP'];
+let serviceRole='editor';
+let serviceIdentity='';
 let serviceConfig=null;
 let serviceAccessToken=null;
 let serviceTokenExpires=0;
@@ -1873,6 +1875,7 @@ async function serviceFetch(path,options={}){
 }
 
 async function serviceCommit(operations){
+  if(serviceRole==='viewer') throw new Error('Read-only account');
   if(!serviceWorkbookRevision) throw new Error('Workbook revision unavailable. Reload the dashboard.');
   const response=await serviceFetch('/api/transactions',{
     method:'POST',headers:{'Content-Type':'application/json'},
@@ -3915,6 +3918,8 @@ async function loadLocalPreview(){
       const session=await sessionResponse.json();
       serviceWorkbookRevision=session.revision;
       serviceAllowedClients=session.clients;
+      serviceRole=session.role||'editor';
+      serviceIdentity=session.identity||'';
       activeClient=serviceAllowedClients[0];
       const selector=document.getElementById('client-selector');
       for(const option of selector.options) option.hidden=!serviceAllowedClients.includes(option.value);
@@ -3956,25 +3961,32 @@ async function loadLocalPreview(){
     document.getElementById('login-screen').classList.add('hidden');
     document.getElementById('app').classList.add('show');
     const name=document.getElementById('user-name-display');
-    if(name) name.textContent=SERVICE_TEST_MODE?'Internal access test':(WRITE_TEST_MODE?'Disposable test':'Local preview');
+    if(name) name.textContent=SERVICE_TEST_MODE?serviceIdentity:(WRITE_TEST_MODE?'Disposable test':'Local preview');
     populateDropdowns();
     repopulateProjectDropdowns();
     applyTranslations();
     navigate('portfolio');
     if(SERVICE_TEST_MODE){
       const reportButton=document.getElementById('btn-open-report');
-      reportButton.disabled=false;
-      reportButton.style.opacity='1';
-      reportButton.title='Prepare a report request in the live master workbook';
-      document.getElementById('btn-generate-report').textContent='Report Request';
+      if(serviceRole==='viewer'){
+        reportButton.parentElement.style.display='none';
+      }else{
+        reportButton.parentElement.style.display='';
+        reportButton.disabled=false;
+        reportButton.style.opacity='1';
+        reportButton.title='Prepare a report request in the live master workbook';
+        document.getElementById('btn-generate-report').textContent='Report Request';
+      }
       const banner=document.querySelector('#main-content > div');
-      if(banner) banner.textContent='Unified project dashboard: project edits and report requests are saved to the live master workbook. Evidence review, drafting and DOCX generation run through this page.';
+      if(banner) banner.textContent=serviceRole==='viewer'
+        ?'Client view: project information is read only.'
+        :'Unified project dashboard: project edits and report requests are saved to the live master workbook. Evidence review, drafting and DOCX generation run through this page.';
     }
     if(WRITE_TEST_MODE){
       _excelDriveId='local';_excelItemId='write-test';
       const banner=document.querySelector('#main-content > div');
       if(banner) banner.textContent='Disposable workbook test: edits are saved only to the local test copy.';
-    }else if(!SERVICE_EDIT_TEST_MODE){
+    }else if(!SERVICE_EDIT_TEST_MODE || serviceRole==='viewer'){
       enforceLocalPreviewReadOnly();
       new MutationObserver(enforceLocalPreviewReadOnly).observe(document.getElementById('app'),{childList:true,subtree:true});
     }
@@ -6401,6 +6413,7 @@ async function refreshReportFlow(){
 }
 
 function openReportModal(){
+  if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   const hoje = new Date();
   const anoAtual = hoje.getFullYear();
   const mesAtual = hoje.getMonth()+1;
