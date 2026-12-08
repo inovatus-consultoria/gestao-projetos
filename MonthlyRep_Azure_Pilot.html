@@ -1501,6 +1501,10 @@ tr:hover td{background:var(--surface3);}
         <input class="form-input" type="date" id="pm-fimplan" onchange="updateProjectDuration()">
       </div>
       <div class="form-group">
+        <label class="form-label" id="lbl-pm-fimext">Extended End</label>
+        <input class="form-input" type="date" id="pm-fimext">
+      </div>
+      <div class="form-group">
         <label class="form-label" id="lbl-pm-fimreal">Actual End</label>
         <input class="form-input" type="date" id="pm-fimreal" onchange="updateProjectDuration()">
       </div>
@@ -2067,7 +2071,7 @@ col_budget:'Current Budget',col_actuals:'Actuals',col_pct:'R$EXEC%',col_time:'Ti
     export_proj:'Export project',export_all:'Export all projects',
     pm_codigo:'Code *',pm_anp:'ANP #',pm_titulo:'Title *',pm_executor:'Executor 1 *',pm_executor2:'Executor 2',
     pm_pmanager:'Project Manager',pm_gestor:'INV Manager',pm_status:'Status',
-     pm_inicio:'Start *',pm_fim:'Baseline End *',pm_fimplan:'Planned End',pm_fimreal:'Actual End',pm_duracao:'Planned Duration (months)',
+     pm_inicio:'Start *',pm_fim:'Baseline End *',pm_fimplan:'Planned End',pm_fimext:'Extended End',pm_fimreal:'Actual End',pm_duracao:'Planned Duration (months)',
     pm_valor:'PTR-B Value (R$) *',pm_save:'Save Project',pm_delete:'Delete Project',
   },
   pt:{
@@ -2104,7 +2108,7 @@ col_budget:'OrÃ§amento atual',col_actuals:'Realizado',col_pct:'Exec%',col_time
     export_proj:'Exportar projeto',export_all:'Exportar todos',
     pm_codigo:'CÃ³digo *',pm_anp:'NÂº ANP',pm_titulo:'TÃ­tulo *',pm_executor:'Executor',
     pm_pmanager:'Gerente',pm_gestor:'Gestor',pm_status:'Status',
-     pm_inicio:'InÃ­cio *',pm_fim:'Fim (Baseline) *',pm_fimplan:'Fim planejado',pm_fimreal:'Fim real',pm_duracao:'DuraÃ§Ã£o planejada (meses)',
+     pm_inicio:'InÃ­cio *',pm_fim:'Fim (Baseline) *',pm_fimplan:'Fim planejado',pm_fimext:'Fim prorrogado',pm_fimreal:'Fim real',pm_duracao:'DuraÃ§Ã£o planejada (meses)',
     pm_valor:'Valor PTR-B (R$) *',pm_save:'Salvar Projeto',pm_delete:'Excluir Projeto',
   }
 };
@@ -2554,7 +2558,7 @@ function applyTranslations(){
     ['lbl-pm-codigo','pm_codigo'],['lbl-pm-anp','pm_anp'],['lbl-pm-titulo','pm_titulo'],
     ['lbl-pm-executor','pm_executor'],['lbl-pm-executor2','pm_executor2'],['lbl-pm-pmanager','pm_pmanager'],['lbl-pm-gestor','pm_gestor'],
     ['lbl-pm-status','pm_status'],['lbl-pm-inicio','pm_inicio'],['lbl-pm-fim','pm_fim'],
-    ['lbl-pm-fimplan','pm_fimplan'],['lbl-pm-fimreal','pm_fimreal'],['lbl-pm-duracao','pm_duracao'],['lbl-pm-valor','pm_valor'],
+    ['lbl-pm-fimplan','pm_fimplan'],['lbl-pm-fimext','pm_fimext'],['lbl-pm-fimreal','pm_fimreal'],['lbl-pm-duracao','pm_duracao'],['lbl-pm-valor','pm_valor'],
     ['btn-pm-save','pm_save'],['btn-pm-cancel','cancel'],['btn-pm-delete','pm_delete'],
   ];
   els.forEach(([id,k])=>{const el=document.getElementById(id);if(el)el.textContent=t(k);});
@@ -2752,6 +2756,7 @@ function projetoCellFor(header,p){
   if(h==='data_inicio'||h==='data_de_inicio'||h==='data_inicial'||h==='inicio'||h==='start_date'||h==='start') return isoToExcelSerial(projectStartValue(p))||'';
   if(h==='data_fim'||h==='fim'||h==='end') return isoToExcelSerial(p['Data final'])||'';
   if(h==='data_fim_plan'||h==='fim_plan'||h==='planned_end'||h==='planned_end_date') return isoToExcelSerial(p['Data final planejada']||p.Data_Fim_Plan)||'';
+  if(h==='data_fim_ext'||h==='fim_ext'||h==='extended_end') return p['Data final prorrogada'] ? (isoToExcelSerial(p['Data final prorrogada'])||'') : '';
   if(h==='data_fim_real'||h==='fim_real'||h==='actual_end') return p['Data final real'] ? (isoToExcelSerial(p['Data final real'])||'') : '';
   if(h==='duracao_meses'||h==='duracao'||h==='duration_months') return p.Duracao_Meses||p['Duração (meses)']||'';
   if(h==='valor_ptrb'||h==='planned_value') return parseFloat(p.Valor_PTRB||p['Planned Value (R$)']||0)||0;
@@ -2760,13 +2765,17 @@ function projetoCellFor(header,p){
   return p[header]||'';
 }
 async function rewriteProjetosSheet(){
-  const base=['Codigo','Titulo','Executor','Numero_ANP','Project_Manager','Gestor','Data_Inicio','Data_Fim','Data_Fim_Plan','Data_Fim_Real','Duracao_Meses','Valor_PTRB','Status_Projeto'];
+  const base=['Codigo','Titulo','Executor','Numero_ANP','Project_Manager','Gestor','Data_Inicio','Data_Fim','Data_Fim_Plan','Data_Fim_Ext','Data_Fim_Real','Duracao_Meses','Valor_PTRB','Status_Projeto'];
   const headers=(DATA._headers&&DATA._headers.Projetos&&DATA._headers.Projetos.length)
     ? DATA._headers.Projetos.slice()
     : base.slice();
   if(!headers.some(h=>normLooseText(h).replace(/\s+/g,'_')==='data_fim_plan')){
     const actualIndex=headers.findIndex(h=>normLooseText(h).replace(/\s+/g,'_')==='data_fim_real');
     headers.splice(actualIndex>=0?actualIndex:headers.length,0,'Data_Fim_Plan');
+  }
+  if(!headers.some(h=>normLooseText(h).replace(/\s+/g,'_')==='data_fim_ext')){
+    const actualIndex=headers.findIndex(h=>normLooseText(h).replace(/\s+/g,'_')==='data_fim_real');
+    headers.splice(actualIndex>=0?actualIndex:headers.length,0,'Data_Fim_Ext');
   }
   if(!headers.some(h=>normLooseText(h).replace(/\s+/g,'_')==='objetivo_projeto')) headers.push('Objetivo_Projeto');
   const dataRows=DATA.projetos.map(p=>headers.map(h=>projetoCellFor(h,p)));
@@ -3186,6 +3195,8 @@ function normalizeProjeto(r){
     'Data final'        : excelDate(r.Data_Fim),
     'Data final planejada': excelDate(r.Data_Fim_Plan||r['Data final planejada']||r.Planned_End),
     Data_Fim_Plan        : excelDate(r.Data_Fim_Plan||r['Data final planejada']||r.Planned_End),
+    'Data final prorrogada': excelDate(r.Data_Fim_Ext),
+    Data_Fim_Ext         : excelDate(r.Data_Fim_Ext),
      'Data final real'   : excelDate(r.Data_Fim_Real),
     Data_Fim_Real       : excelDate(r.Data_Fim_Real),
     'DuraÃ§Ã£o (meses)'   : r.Duracao_Meses||'',
@@ -4658,6 +4669,7 @@ function renderProjectDetail(pid){
         <tr><td style="padding:6px 0;color:var(--ink3);">${L?'InÃ­cio':'Start'}</td><td>${FMTD(projectStartValue(proj))}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Fim (Baseline)':'Baseline End'}</td><td>${FMTD(proj['Data final'])}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Entrega planejada':'Planned End'}</td><td>${FMTD(proj['Data final planejada'])}</td></tr>
+        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Fim prorrogado':'Extended End'}</td><td>${FMTD(proj['Data final prorrogada'])}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Fim real':'Actual End'}</td><td>${FMTD(proj['Data final real'])}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">${L?'DuraÃ§Ã£o':'Duration'}</td><td>${proj['DuraÃ§Ã£o (meses)']||'â€”'} ${L?'meses':'months'}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">Status</td><td>${projectStatusSelect(proj)}</td></tr>
@@ -8540,7 +8552,7 @@ function openProjectModal(){
   if(SERVICE_TEST_MODE && serviceRole==='viewer') return;
   document.getElementById('pm-delete-confirm')?.remove();
   editingProjectId=null;
-  ['pm-codigo','pm-anp','pm-titulo','pm-executor','pm-executor2','pm-pmanager','pm-inicio','pm-fim','pm-fimplan','pm-fimreal','pm-duracao','pm-valor']
+  ['pm-codigo','pm-anp','pm-titulo','pm-executor','pm-executor2','pm-pmanager','pm-inicio','pm-fim','pm-fimplan','pm-fimext','pm-fimreal','pm-duracao','pm-valor']
     .forEach(id=>{const el=document.getElementById(id); if(el) el.value='';});
   const gestor=document.getElementById('pm-gestor'); if(gestor) gestor.value='Yiannis';
   const status=document.getElementById('pm-status'); if(status) status.value='Em andamento';
@@ -8577,6 +8589,7 @@ function openProjectEditModal(pid){
   setV('pm-inicio', (String(projectStartValue(p)||'').split('T')[0]));
   setV('pm-fim', (String(p['Data final']||'').split('T')[0]));
   setV('pm-fimplan', (String(p['Data final planejada']||p.Data_Fim_Plan||'').split('T')[0]));
+  setV('pm-fimext', (String(p['Data final prorrogada']||p.Data_Fim_Ext||'').split('T')[0]));
   setV('pm-fimreal', (String(p['Data final real']||'').split('T')[0]));
   setV('pm-duracao', p['DuraÃ§Ã£o (meses)']||p.Duracao_Meses||'');
   setV('pm-valor', p['Planned Value (R$)']||p.Valor_PTRB||'');
@@ -8613,6 +8626,7 @@ async function saveProjectEdits(){
   const inicio=document.getElementById('pm-inicio').value;
   const fim=document.getElementById('pm-fim').value;
   const fimplan=document.getElementById('pm-fimplan').value;
+  const fimext=document.getElementById('pm-fimext').value;
   const fimreal=document.getElementById('pm-fimreal').value;
   const duracao=projectDurationMonths(inicio,fimreal||fimplan);
   const valor=parseEnglishNumber(document.getElementById('pm-valor').value);
@@ -8640,6 +8654,7 @@ async function saveProjectEdits(){
     'Data de inÃ­cio ':inicio,
     'Data final':fim,
     'Data final planejada':fimplan||'', Data_Fim_Plan:fimplan||'',
+    'Data final prorrogada':fimext||'', Data_Fim_Ext:fimext||'',
     'Data final real':fimreal||'', Data_Fim_Real:fimreal||'',
     'DuraÃ§Ã£o (meses)':duracao||'', Duracao_Meses:duracao||'',
     'Planned Value (R$)':valor, Valor_PTRB:valor,
@@ -8772,6 +8787,7 @@ async function saveNewProject(){
   const inicio=document.getElementById('pm-inicio').value;
   const fim=document.getElementById('pm-fim').value;
   const fimplan=document.getElementById('pm-fimplan').value;
+  const fimext=document.getElementById('pm-fimext').value;
   const fimreal=document.getElementById('pm-fimreal').value;
   const duracao=projectDurationMonths(inicio,fimreal||fimplan);
   const valor=parseEnglishNumber(document.getElementById('pm-valor').value);
@@ -8817,6 +8833,7 @@ async function saveNewProject(){
     'Data de início ':inicio,
     'Data final':fim,
     'Data final planejada':fimplan||'', Data_Fim_Plan:fimplan||'',
+    'Data final prorrogada':fimext||'', Data_Fim_Ext:fimext||'',
     'Data final real':fimreal||'', Data_Fim_Real:fimreal||'',
     'Duração (meses)':duracao||'', Duracao_Meses:duracao||'',
     'Planned Value (R$)':valor, Valor_PTRB:valor,
