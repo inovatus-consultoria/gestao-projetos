@@ -1498,7 +1498,7 @@ tr:hover td{background:var(--surface3);}
     <div class="form-grid">
       <div class="form-group">
         <label class="form-label" id="lbl-pm-fimplan">Planned End</label>
-        <input class="form-input" type="date" id="pm-fimplan" onchange="updateProjectDuration()">
+        <input class="form-input" type="date" id="pm-fimplan">
       </div>
       <div class="form-group">
         <label class="form-label" id="lbl-pm-fimext">Extended End</label>
@@ -1506,7 +1506,7 @@ tr:hover td{background:var(--surface3);}
       </div>
       <div class="form-group">
         <label class="form-label" id="lbl-pm-fimreal">Actual End</label>
-        <input class="form-input" type="date" id="pm-fimreal" onchange="updateProjectDuration()">
+        <input class="form-input" type="date" id="pm-fimreal">
       </div>
       <div class="form-group">
         <label class="form-label" id="lbl-pm-duracao">Planned Duration (months)</label>
@@ -4671,7 +4671,7 @@ function renderProjectDetail(pid){
         <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Entrega planejada':'Planned End'}</td><td>${FMTD(proj['Data final planejada'])}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Fim prorrogado':'Extended End'}</td><td>${FMTD(proj['Data final prorrogada'])}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">${L?'Fim real':'Actual End'}</td><td>${FMTD(proj['Data final real'])}</td></tr>
-        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'DuraÃ§Ã£o':'Duration'}</td><td>${projectDurationMonths(projectStartValue(proj),proj['Data final prorrogada']||proj['Data final planejada']||proj['Data final'])||'â€”'} ${L?'meses':'months'}</td></tr>
+        <tr><td style="padding:6px 0;color:var(--ink3);">${L?'DuraÃ§Ã£o':'Duration'}</td><td>${projectDurationMonths(projectStartValue(proj),proj['Data final prorrogada']||proj['Data final'])||'â€”'} ${L?'meses':'months'}</td></tr>
         <tr><td style="padding:6px 0;color:var(--ink3);">Status</td><td>${projectStatusSelect(proj)}</td></tr>
       </table>
     </div>
@@ -8540,12 +8540,11 @@ function projectDurationMonths(startValue,endValue){
 function updateProjectDuration(){
   const start=document.getElementById('pm-inicio')?.value||'';
   const baseline=document.getElementById('pm-fim')?.value||'';
-  const planned=document.getElementById('pm-fimplan')?.value||'';
   const extended=document.getElementById('pm-fimext')?.value||'';
-  const end=extended||planned||baseline;
+  const end=extended||baseline;
   const duration=projectDurationMonths(start,end);
   const label=document.getElementById('lbl-pm-duracao');
-  if(label) label.textContent=extended?(lang==='pt'?'Duração prorrogada (meses)':'Extended Duration (months)'):(lang==='pt'?'Duração planejada (meses)':'Planned Duration (months)');
+  if(label) label.textContent=extended?(lang==='pt'?'Duração prorrogada (meses)':'Extended Duration (months)'):(lang==='pt'?'Duração original (meses)':'Baseline Duration (months)');
   const input=document.getElementById('pm-duracao');
   if(input){ input.readOnly=true; input.value=duration===''?'':String(duration); }
 }
@@ -8629,7 +8628,7 @@ async function saveProjectEdits(){
   const fimplan=document.getElementById('pm-fimplan').value;
   const fimext=document.getElementById('pm-fimext').value;
   const fimreal=document.getElementById('pm-fimreal').value;
-  const duracao=projectDurationMonths(inicio,fimext||fimplan||fim);
+  const duracao=projectDurationMonths(inicio,fimext||fim);
   const valor=parseEnglishNumber(document.getElementById('pm-valor').value);
   const status=document.getElementById('pm-status').value;
 
@@ -8790,7 +8789,7 @@ async function saveNewProject(){
   const fimplan=document.getElementById('pm-fimplan').value;
   const fimext=document.getElementById('pm-fimext').value;
   const fimreal=document.getElementById('pm-fimreal').value;
-  const duracao=projectDurationMonths(inicio,fimext||fimplan||fim);
+  const duracao=projectDurationMonths(inicio,fimext||fim);
   const valor=parseEnglishNumber(document.getElementById('pm-valor').value);
   const status=document.getElementById('pm-status').value;
   const L=lang==='pt';
