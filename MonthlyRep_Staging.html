@@ -1165,7 +1165,7 @@ tr:hover td{background:var(--surface3);}
         <select class="form-select" id="rub-exec-filter" onchange="renderRubricas()" style="display:none;">
           <option value="ALL">All Executors</option>
         </select>
-        <button class="btn btn-secondary btn-sm" id="btn-financial-review" onclick="openFinancialReview()" style="display:none;">Review source finances</button>
+        <button class="btn btn-secondary btn-sm" id="btn-financial-review" onclick="openFinancialReview()" style="display:none;">Check latest finances</button>
         <button class="btn btn-primary btn-sm" onclick="openRubGastoModal()" id="btn-rub-add" style="display:none;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span id="lbl-rub-add">Add expenses</span>
@@ -5841,14 +5841,14 @@ async function openFinancialReview(){
     const categoryRows=categories.map(x=>`<tr><td>${escapeHtml(x.code)}</td><td>${escapeHtml(x.category)}</td><td>${x.status==='budgeted'?'Budgeted':'Not budgeted'}</td><td>${x.hasSpend?'Yes':'No'}</td></tr>`).join('');
     const changeRows=(result.changes||[]).map(x=>`<li><label><input type="checkbox" class="financial-change" value="${escapeAttr(x.id)}"> ${escapeHtml(x.sheet)} row ${x.sourceRow} · ${escapeHtml(x.executor)} · ${escapeHtml(x.category)}${x.budgetCode?' ('+escapeHtml(x.budgetCode)+')':''}${x.date?' · '+escapeHtml(x.date):''} · R$ ${escapeHtml(x.proposed)}${x.description?' · '+escapeHtml(x.description):''}</label></li>`).join('');
     const issues=(result.unresolved||[]).map(x=>`<li>${escapeHtml(x.sheet)}: ${escapeHtml(x.reason)}</li>`).join('');
-    panel.innerHTML=`<h3>Financial source review · ${escapeHtml(project)}</h3>
-      <p>Controlled source: ${escapeHtml(result.sourcePath)}. ${result.matched} records match. ${result.changes.length} additions to review.</p>
+    panel.innerHTML=`<h3>Financial update review · ${escapeHtml(project)}</h3>
+      <p>Controlled source: ${escapeHtml(result.sourcePath)}. ${result.matched} records match. ${result.changes.length} new financial records to review.</p>
       <p>${budgeted.length} budgeted categories; ${notBudgeted.length} categories not budgeted for this project. No spend in a budgeted category does not mean data is missing.</p>
       <div class="financial-category-table"><table class="data-table"><thead><tr><th>Code</th><th>Category</th><th>Project budget</th><th>Recorded spend</th></tr></thead><tbody>${categoryRows}</tbody></table></div>
-      <h4>Source rows absent from master</h4><ul>${changeRows||'<li>None</li>'}</ul>
+      <h4>New source rows absent from master</h4><ul>${changeRows||'<li>None</li>'}</ul>
       <h4>Needs review</h4><ul>${issues||'<li>None</li>'}</ul>
-      <p>Only selected source rows will be added. Existing amounts and unresolved items cannot be approved here.</p>
-      ${serviceConfig?.financialApprovalEnabled?'<button class="btn btn-primary btn-sm" onclick="approveFinancialChanges()">Approve selected rows</button>':'<p>Approval is disabled until the disposable trial is complete.</p>'}`;
+      <p>Only selected new source rows will be added. Changed amounts and unresolved items require separate investigation.</p>
+      ${serviceConfig?.financialApprovalEnabled?'<button class="btn btn-primary btn-sm" onclick="approveFinancialChanges()">Add selected records</button>':'<p>Approval is disabled until the disposable trial is complete.</p>'}`;
   }catch(error){
     if(activeClient===client && document.getElementById('rub-project-filter').value===project)
       panel.textContent=`Financial review unavailable: ${error.message}`;
@@ -5880,7 +5880,7 @@ async function approveFinancialChanges(){
       if(!workbookResponse.ok) throw new Error(`Workbook HTTP ${workbookResponse.status}`);
       ingestWorkbookSnapshot(XLSX.read(await workbookResponse.arrayBuffer(),{type:'array'}));
       renderRubricas();
-      panel.textContent=`${result.approvedChanges.length} financial source row(s) approved and recorded. Budget Execution has been updated.`;
+      panel.textContent=`${result.approvedChanges.length} financial source row(s) approved and recorded. Budget vs Cost has been updated.`;
     }catch(refreshError){
       panel.textContent=`${result.approvedChanges.length} financial source row(s) approved and recorded. The table could not refresh: ${refreshError.message}. Reload the page to see the updated workbook.`;
     }
