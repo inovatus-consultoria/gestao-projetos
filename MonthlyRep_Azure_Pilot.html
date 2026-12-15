@@ -4721,6 +4721,7 @@ function renderProjectDetail(pid){
           <th>${L?'DescriÃ§Ã£o':'Description'}</th>
           <th>${L?'Baseline':'Baseline'}</th>
           <th>${L?'Planejado':'Planned'}</th>
+          <th>${L?'Realizado':'Actual'}</th>
           <th>Status</th>
           <th>${L?'Editar':'Edit'}</th>
         </tr></thead>
@@ -4736,6 +4737,7 @@ function renderProjectDetail(pid){
                 ? `<span class="badge badge-gray">${L?'Suspenso':'Suspended'}</span>`
                 : FMTD(m['Data prevista / Data de entrega'])
               }</td>
+              <td class="fs-12 color-ink3">${FMTD(m.Data_Real||m['Actual Delivery'])}</td>
               <td><div class="inline-control" onclick="event.stopPropagation()">${milestoneStatusSelect(m,origIdx)}</div></td>
               <td><button type="button" class="btn btn-secondary btn-sm" onclick="openMilestoneModal('edit','${escapeAttr(m._localKey)}')">${L?'Editar':'Edit'}</button></td>
             </tr>`;
