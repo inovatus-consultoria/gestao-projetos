@@ -7044,6 +7044,12 @@ async function decideReportReview(decision){
   const requestId=box.dataset.requestId;
   const notes=document.getElementById('rpt-decision-notes').value;
   if(!requestId) return;
+  if(box.dataset.saving==='true') return;
+  box.dataset.saving='true';
+  const buttons=[...box.querySelectorAll('button')];
+  buttons.forEach(button=>button.disabled=true);
+  reportFlowError('');
+  let decisionSaved=false;
   try{
     const response=await serviceFetch('/api/report-review-decision',{
       method:'POST',headers:{'Content-Type':'application/json'},
@@ -7053,13 +7059,32 @@ async function decideReportReview(decision){
     });
     const result=await response.json();
     if(!response.ok) throw new Error(result.error||`Decision HTTP ${response.status}`);
+    decisionSaved=true;
     await pollReportAgentReview(requestId);
     if(decision==='changes requested'){
       document.getElementById('btn-rpt-agent-review').textContent='Run revised evidence review';
     }
   }catch(error){
+    if(decisionSaved){
+      reportFlowError('Review decision saved, but status could not refresh. Select Refresh status.');
+      return;
+    }
+    if(SERVICE_API_PILOT && /already decided|Review is missing/i.test(error.message)){
+      try{
+        const latest=await serviceFetch(`/api/report-agent-review?requestId=${encodeURIComponent(requestId)}`);
+        const saved=await latest.json();
+        if(latest.ok && saved.status==='completed' && saved.reviewDecision){
+          await pollReportAgentReview(requestId);
+          reportFlowError('');
+          return;
+        }
+      }catch(refreshError){console.error('Review decision refresh error:',refreshError);}
+    }
     reportFlowError(`Could not save review decision: ${error.message}. Please retry.`);
     if(!SERVICE_API_PILOT) alert(`Could not save review decision: ${error.message}`);
+  }finally{
+    box.dataset.saving='false';
+    buttons.forEach(button=>button.disabled=false);
   }
 }
 
