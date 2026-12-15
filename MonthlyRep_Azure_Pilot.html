@@ -4722,6 +4722,7 @@ function renderProjectDetail(pid){
           <th>${L?'Baseline':'Baseline'}</th>
           <th>${L?'Planejado':'Planned'}</th>
           <th>Status</th>
+          <th>${L?'Editar':'Edit'}</th>
         </tr></thead>
         <tbody>
           ${projMarcos.map(m=>{
@@ -4736,6 +4737,7 @@ function renderProjectDetail(pid){
                 : FMTD(m['Data prevista / Data de entrega'])
               }</td>
               <td><div class="inline-control" onclick="event.stopPropagation()">${milestoneStatusSelect(m,origIdx)}</div></td>
+              <td><button type="button" class="btn btn-secondary btn-sm" onclick="openMilestoneModal('edit','${escapeAttr(m._localKey)}')">${L?'Editar':'Edit'}</button></td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -5070,11 +5072,11 @@ function renderMilestones(){
     sf.value=sFilter;
   }
 
-  document.getElementById('milestones-thead').innerHTML='<tr><th>'+t('ms_id')+'</th><th>'+t('ms_project')+'</th><th>'+t('ms_desc')+'</th><th>Baseline Delivery</th><th>Planned Delivery</th><th>Actual Delivery</th><th>'+t('ms_status')+'</th></tr>';
+  document.getElementById('milestones-thead').innerHTML='<tr><th>'+t('ms_id')+'</th><th>'+t('ms_project')+'</th><th>'+t('ms_desc')+'</th><th>Baseline Delivery</th><th>Planned Delivery</th><th>Actual Delivery</th><th>'+t('ms_status')+'</th><th>'+(lang==='pt'?'Editar':'Edit')+'</th></tr>';
   const tbody=document.getElementById('milestones-tbody');
   tbody.innerHTML='';
   if(!marcos.length){
-    tbody.innerHTML='<tr><td colspan="7" class="empty-state">'+t('no_milestones')+'</td></tr>';
+    tbody.innerHTML='<tr><td colspan="8" class="empty-state">'+t('no_milestones')+'</td></tr>';
     return;
   }
   marcos.forEach(m=>{
@@ -5093,6 +5095,7 @@ function renderMilestones(){
        +'<td><div class="inline-control" onclick="event.stopPropagation()">'+dateCell+'</div></td>'
        +'<td class="fs-12 color-ink3">'+FMTD(m.Data_Real||m['Actual Delivery'])+'</td>'
       +'<td><div class="inline-control" onclick="event.stopPropagation()">'+milestoneStatusSelect(m,origIdx)+'</div></td>'
+       +'<td><button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();openMilestoneModal(\'edit\',\''+key+'\')">'+(lang==='pt'?'Editar':'Edit')+'</button></td>'
       +'</tr>';
   });
 }
@@ -5200,6 +5203,7 @@ function applyMilestoneModal(){
   renderMilestones();
   const pid=document.getElementById('project-selector')?.value;
   if(pid&&currentPage==='project') renderProjectDetail(pid);
+  if(currentPage==='project') saveMilestones();
 }
 function deleteMilestoneFromModal(){
   const idx=milestoneIndexByKey(editingMilestoneKey);
